@@ -147,11 +147,14 @@ tbody tr:hover {
   background-color: color-mix(in oklab, var(--foreground) 4.5%, transparent);
 }
 
-/* Headings avoid orphaned words */
-h1,
-h2,
-h3 {
-  text-wrap: balance;
+/* Headings avoid orphaned words. In the base layer so utilities such as
+   .truncate can still override it. */
+@layer base {
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
 }
 
 /* Ticker tape · fade the strip edges and pause on hover to read */
@@ -265,4 +268,20 @@ h3 {
   font-family: var(--font-serif);
   font-weight: 400;
   letter-spacing: -0.01em;
+}
+
+/* Horizontal chip rows that scroll without showing a bar */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Route loading bar */
+@keyframes route-progress {
+  0% { transform: scaleX(0); }
+  30% { transform: scaleX(0.45); }
+  70% { transform: scaleX(0.75); }
+  100% { transform: scaleX(0.9); }
 }

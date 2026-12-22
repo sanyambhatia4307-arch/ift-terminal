@@ -47,11 +47,11 @@ export function TopBar() {
       {/* Full search on desktop; icon-only on mobile */}
       <button
         onClick={() => setSearchOpen(true)}
-        aria-label="Search stocks and indices"
+        aria-label="Search stocks or jump to a page"
         className="hidden h-7 w-72 items-center gap-2 rounded-sm border border-border bg-background px-2.5 text-xs text-muted-foreground transition-colors hover:border-ring/50 sm:flex"
       >
         <Search className="h-3 w-3" />
-        Search stocks, indices…
+        Search or jump to…
         <kbd className="num ml-auto rounded-sm border border-border px-1 text-[10px]">⌘K</kbd>
       </button>
       <button

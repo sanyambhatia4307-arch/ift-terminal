@@ -1,0 +1,74 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+
+const START_EVENT = "ift:route-start";
+
+/** Call before a programmatic router.push so the bar shows for it too. */
+export function startRouteProgress() {
+  window.dispatchEvent(new Event(START_EVENT));
+}
+
+/**
+ * A thin amber bar along the top edge while the next page loads, so a click
+ * always gets instant feedback even when data is slow.
+ */
+export function RouteProgress() {
+  const pathname = usePathname();
+  const [phase, setPhase] = useState<"idle" | "loading" | "done">("idle");
+  const first = useRef(true);
+
+  useEffect(() => {
+    const start = () => setPhase("loading");
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as HTMLElement | null)?.closest("a");
+      if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
+      const url = new URL(a.href, location.href);
+      if (url.origin !== location.origin) return;
+      if (url.pathname === location.pathname) return; // same page or a #hash jump
+      start();
+    };
+    document.addEventListener("click", onClick);
+    window.addEventListener(START_EVENT, start);
+    return () => {
+      document.removeEventListener("click", onClick);
+      window.removeEventListener(START_EVENT, start);
+    };
+  }, []);
+
+  // The new route has rendered: finish the bar.
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    setPhase((p) => (p === "loading" ? "done" : p));
+  }, [pathname]);
+
+  useEffect(() => {
+    if (phase === "done") {
+      const t = setTimeout(() => setPhase("idle"), 450);
+      return () => clearTimeout(t);
+    }
+    if (phase === "loading") {
+      const t = setTimeout(() => setPhase("done"), 12000); // never hang
+      return () => clearTimeout(t);
+    }
+  }, [phase]);
+
+  if (phase === "idle") return null;
+  return (
+    <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-[60] h-[2px]">
+      <div
+        className="h-full origin-left bg-primary shadow-[0_0_8px_var(--primary)]"
+        style={
+          phase === "loading"
+            ? { animation: "route-progress 8s cubic-bezier(0.1, 0.6, 0.3, 1) forwards" }
+            : { transform: "scaleX(1)", opacity: 0, transition: "opacity 300ms ease 120ms" }
+        }
+      />
+    </div>
+  );
+}

@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, IBM_Plex_Mono, Instrument_Serif } from "next/font/google";
 import { Providers } from "@/app/providers";
+import { BackToTop } from "@/components/shell/BackToTop";
+import { MobileTabBar } from "@/components/shell/MobileTabBar";
+import { RouteProgress } from "@/components/shell/RouteProgress";
 import { Sidebar } from "@/components/shell/Sidebar";
 import { TickerTape } from "@/components/shell/TickerTape";
 import { TopBar } from "@/components/shell/TopBar";
@@ -37,14 +40,19 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`${geist.variable} ${plexMono.variable} ${serif.variable}`}>
       <body className="font-sans antialiased">
         <Providers>
-          <div className="flex h-screen flex-col overflow-hidden">
+          <RouteProgress />
+          <div className="flex h-dvh flex-col overflow-hidden">
             <TopBar />
             <TickerTape />
             <div className="flex min-h-0 flex-1">
               <Sidebar />
-              <main className="min-w-0 flex-1 overflow-y-auto">{children}</main>
+              <main className="min-w-0 flex-1 overflow-y-auto pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">
+                {children}
+              </main>
             </div>
           </div>
+          <MobileTabBar />
+          <BackToTop />
         </Providers>
       </body>
     </html>

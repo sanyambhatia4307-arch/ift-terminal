@@ -1,12 +1,14 @@
 "use client";
 
 import { Star } from "lucide-react";
+import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { RangeBar } from "@/components/ui/range-bar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useQuote } from "@/hooks/queries";
 import { changeClass, fmt, fmtChange, fmtPct, fmtVolume } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useRecent } from "@/stores/recent";
 import { useWatchlist } from "@/stores/watchlist";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -23,6 +25,12 @@ export function StockHeader({ symbol }: { symbol: string }) {
   const inWatchlist = useWatchlist((s) => s.symbols.includes(symbol));
   const add = useWatchlist((s) => s.add);
   const remove = useWatchlist((s) => s.remove);
+  const visit = useRecent((s) => s.visit);
+
+  // Remember this stock for the sidebar and the command palette.
+  useEffect(() => {
+    if (q?.name) visit({ symbol, name: q.name });
+  }, [symbol, q?.name, visit]);
 
   if (isLoading) return <Skeleton className="h-20" />;
   if (!q) return null;
