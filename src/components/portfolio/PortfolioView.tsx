@@ -118,7 +118,7 @@ export function PortfolioView() {
                   </p>
                 )}
                 <p className="cap mt-4 max-w-[90ch]">
-                  {known && `Updated at ${fmtTime(live.updatedAt)}. `}Prices can be up to 15 minutes late. Profit leaves out brokerage, tax,
+                  {known && live.updatedAt > 0 && `Updated at ${fmtTime(live.updatedAt)}. `}Prices can be up to 15 minutes late. Profit leaves out brokerage, tax,
                   and share splits or bonus shares.
                 </p>
               </>

@@ -91,7 +91,8 @@ export default function GuidePage() {
                 <Rows rows={STOCK_PAGE} />
               </div>
               <Note>
-                An index page shows its companies in place of the score and the accounts. Parts with no data are left out.
+                An index page has the score, the chart and the news, and shows its companies in place of the accounts. Parts
+                with no data are left out.
               </Note>
             </Part>
 
@@ -158,7 +159,7 @@ export default function GuidePage() {
             <Part
               id="data"
               title="Where the data comes from"
-              lede="Your browser never asks the exchange directly. The app's own server fetches each number, keeps it for a short time and falls back to a second source when the first one fails. While a new value loads, you see the last one."
+              lede="Your browser never asks the exchange directly. The app's own server fetches each number and keeps it for a short time. While a new value loads, you see the last one. Indices, movers and market hours have a second source for when the first one fails."
             >
               <table className="t mt-8">
                 <thead>

@@ -18,6 +18,8 @@ export function SectorTable({ link = true }: { link?: boolean }) {
     <Section title="Sectors" right={link ? <Link href="/rotation">Rotation</Link> : undefined}>
       {isLoading ? (
         <SkeletonRows rows={12} height={44} />
+      ) : !rows.length ? (
+        <p className="hint">Sector levels are not loading. They refresh on their own every 30 seconds.</p>
       ) : (
         <table className="t dense">
           <thead>

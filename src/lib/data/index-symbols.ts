@@ -38,3 +38,6 @@ export const INDEX_YAHOO: Record<string, string> = {
   "INDIA VIX": "^INDIAVIX",
   SENSEX: "^BSESN",
 };
+
+/** An index moves in points, which are not money. */
+export const isIndex = (symbol: string) => symbol in INDEX_YAHOO || symbol.startsWith("NIFTY ");

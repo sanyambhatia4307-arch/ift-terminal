@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { Icon } from "@/components/ui/icon";
 
 /** On phones a row gets a fourth column, so its remove button stays in reach. */
@@ -14,12 +15,16 @@ export function RemoveCell({ label, onRemove }: { label: string; onRemove: () =>
   );
 }
 
-/** "Removed TCS. Undo". Takes the focus, because the button that had it is gone. */
+/** "Removed TCS. Undo". Takes the focus, because the button that had it is gone, and hands it back to the row on Undo. */
 export function Removed({ name, onUndo }: { name: string; onUndo: () => void }) {
+  const undo = () => {
+    flushSync(onUndo);
+    [...document.querySelectorAll<HTMLButtonElement>("button.x")].find((b) => b.ariaLabel?.includes(name))?.focus();
+  };
   return (
     <span className="text-second">
       Removed {name}.{" "}
-      <button type="button" autoFocus className="link min-h-11 px-1 text-ink" aria-label={`Undo removing ${name}`} onClick={onUndo}>
+      <button type="button" autoFocus className="link min-h-11 px-1 text-ink" aria-label={`Undo removing ${name}`} onClick={undo}>
         Undo
       </button>
     </span>

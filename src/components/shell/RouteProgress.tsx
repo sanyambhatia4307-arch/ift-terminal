@@ -31,10 +31,11 @@ export function RouteProgress() {
       if (url.pathname === location.pathname) return; // same page or a #hash jump
       start();
     };
-    document.addEventListener("click", onClick);
+    // Before the link itself handles the click, because it cancels the browser's own navigation.
+    document.addEventListener("click", onClick, true);
     window.addEventListener(START_EVENT, start);
     return () => {
-      document.removeEventListener("click", onClick);
+      document.removeEventListener("click", onClick, true);
       window.removeEventListener(START_EVENT, start);
     };
   }, []);

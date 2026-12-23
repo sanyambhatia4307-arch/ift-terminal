@@ -3,7 +3,7 @@ import { getScreener } from "@/lib/screener";
 
 export const dynamic = "force-dynamic";
 
-/** Full screener universe · filtered and ranked client-side. */
+/** Every stock in the screener. The browser filters and ranks them. */
 export function GET() {
   return handle(() => getScreener());
 }

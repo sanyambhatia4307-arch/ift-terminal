@@ -94,10 +94,9 @@ export interface MarketStatusInfo {
 }
 
 export interface SearchResult {
-  symbol: string;
+  symbol: string; // as the app uses it: bare for the NSE, with .BO for a share listed only on the BSE
   name: string;
-  exchange: string;
-  type: string;
+  exchange: "NSE" | "BSE";
 }
 
 export interface FinancialYear {
@@ -118,7 +117,7 @@ export interface FinancialYear {
   roce?: number; // %
   netMargin?: number; // %
   ebitMargin?: number; // %
-  cashConversion?: number; // FCF / net income, %
+  cashConversion?: number; // FCF / net income, %, in a year with a profit
 }
 
 export interface OptionStrikeRow {
@@ -187,8 +186,10 @@ export interface FinancialsData {
   years: FinancialYear[]; // chronological (oldest first)
   /** Up to five, oldest first, from the same statements as the years */
   quarters: FinancialQuarter[];
-  revenueCagr?: number; // % over the available window
-  earningsCagr?: number; // %
+  revenueCagr?: number; // % a year, over revenueSpan years
+  revenueSpan?: number;
+  earningsCagr?: number; // % a year, over earningsSpan years
+  earningsSpan?: number;
   latestRoce?: number;
   latestFcf?: number;
   latestCashConversion?: number;
@@ -231,4 +232,6 @@ export interface FundamentalsData {
   numberOfAnalysts?: number;
   /** Currency of revenue, profit, cash and debt. Infosys and HCL report in US dollars. */
   financialCurrency?: string;
+  /** Worked out from the statements, so there are no forecasts, analyst views or holdings. */
+  partial?: true;
 }

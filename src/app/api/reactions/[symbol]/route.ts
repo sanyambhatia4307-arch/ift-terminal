@@ -1,5 +1,5 @@
 import { handle } from "@/lib/api-route";
-import { buildReactions } from "@/lib/analysis/reactions";
+import { buildReactions, type ReactionsResult } from "@/lib/analysis/reactions";
 import { cached } from "@/lib/cache";
 
 export const dynamic = "force-dynamic";
@@ -10,8 +10,8 @@ export function GET(
 ) {
   return handle(async () => {
     const symbol = decodeURIComponent((await params).symbol).toUpperCase();
-    return cached(`reactions:${symbol}`, 12 * 60 * 60 * 1000, () =>
-      buildReactions(symbol)
-    );
+    // A part that is missing may only be a feed that refused, so it is asked for again within the hour.
+    const whole = (r: ReactionsResult) => r.reactions.length > 0 && r.surprises.length > 0;
+    return cached(`reactions:${symbol}`, (r) => (whole(r) ? 12 : 1) * 60 * 60 * 1000, () => buildReactions(symbol));
   });
 }

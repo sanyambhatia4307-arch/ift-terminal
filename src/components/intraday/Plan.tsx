@@ -116,7 +116,8 @@ function TradeNumbers({ a }: { a: IntradayAnalysis }) {
 function LotNote({ futures = false }: { futures?: boolean }) {
   return (
     <p className="cap mt-3">
-      {futures && "Profit and loss are for futures, before costs. An option moves by less. "}
+      {futures &&
+        "Profit and loss are for futures, before costs. An option moves by less. In a fast market you can get out at a worse price than the stop, so the loss can be larger. "}
       The exchanges change lot sizes, so check yours with your broker.
     </p>
   );

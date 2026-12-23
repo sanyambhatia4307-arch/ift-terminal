@@ -26,7 +26,7 @@ export const SCREENS: Screen[] = [
   {
     id: "quality",
     label: "Quality compounders",
-    text: "Return on equity of 15% or more, low debt and growing profit",
+    text: "Return on equity of 15% or more, debt below 0.6 of equity, and profit up 8% or more in the latest quarter",
     filters: { roeMin: 15, deMax: 0.6, epsGrowthMin: 8 },
     sort: "qualityScore",
   },
@@ -34,7 +34,7 @@ export const SCREENS: Screen[] = [
   {
     id: "growth",
     label: "Growth leaders",
-    text: "Revenue and profit both growing by 12% a year or more",
+    text: "Revenue and profit both up 12% or more in the latest quarter, against a year before",
     filters: { revGrowthMin: 12, epsGrowthMin: 12 },
     sort: "growthScore",
   },
@@ -82,7 +82,9 @@ export const countFilters = (f: Filters) => Object.values(f).filter((v) => v !==
 /** True when the boxes hold exactly what this ready made screen set. */
 export function sameFilters(a: Filters, b: Filters): boolean {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof Filters>;
-  return [...keys].every((k) => (a[k] || undefined) === (b[k] || undefined));
+  // An empty box and an unticked one are the same. A limit of 0 is a limit.
+  const set = (v: Filters[keyof Filters]) => (v === false ? undefined : v);
+  return [...keys].every((k) => set(a[k]) === set(b[k]));
 }
 
 export function median(xs: Array<number | undefined>): number | undefined {

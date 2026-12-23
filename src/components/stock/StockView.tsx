@@ -14,8 +14,9 @@ import { PriceDetail } from "@/components/stock/PriceDetail";
 import { Promoters } from "@/components/stock/Promoters";
 import type { RangeKey } from "@/components/stock/ranges";
 import { Score } from "@/components/stock/Score";
-import { displayName, isIndex, StockHero } from "@/components/stock/StockHero";
+import { displayName, StockHero } from "@/components/stock/StockHero";
 import { useFundamentals, useQuote } from "@/hooks/queries";
+import { isIndex } from "@/lib/data/index-symbols";
 
 const COMPANY: JumpLink[] = [
   { id: "score", label: "Score" },
@@ -35,7 +36,7 @@ export function StockView({ symbol }: { symbol: string }) {
   const { data: f, isError } = useFundamentals(symbol);
   // Indices, commodities and funds have a price but no company behind them.
   const index = isIndex(symbol);
-  const company = !index && !isError && (!f || !!(f.sector || f.marketCap));
+  const company = !index && (f ? !!(f.sector || f.marketCap) : !isError);
   const name = displayName(symbol, q?.name);
   const links = COMPANY.filter((l) => company || ["score", "chart", "news"].includes(l.id));
   if (index) links.splice(2, 0, { id: "companies", label: "Companies" });
@@ -56,6 +57,9 @@ export function StockView({ symbol }: { symbol: string }) {
               <Constituents index={symbol} />
             </div>
           </section>
+        )}
+        {!index && !f && isError && !symbol.includes("=") && (
+          <p className="hint mt-14">The company figures did not load. Reload the page in a minute to try again.</p>
         )}
         {company && (
           <>

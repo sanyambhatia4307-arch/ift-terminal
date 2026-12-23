@@ -181,6 +181,14 @@ export async function nseIndexHistory(index: string, days: number): Promise<Cand
     .sort((a, b) => a.time - b.time);
 }
 
+/** How many shares a company has issued today, by the exchange's own count. */
+export async function nseSharesIssued(symbol: string): Promise<number | undefined> {
+  const r = await nseJson<{ equityResponse?: Array<{ tradeInfo?: { issuedSize?: number } }> }>(
+    `/api/NextApi/apiClient/GetQuoteApi?functionName=getSymbolData&marketType=N&series=EQ&symbol=${encodeURIComponent(symbol)}`
+  );
+  return r.equityResponse?.[0]?.tradeInfo?.issuedSize || undefined;
+}
+
 interface NseMarketState {
   market: string;
   marketStatus: string;
@@ -394,6 +402,25 @@ export async function nseShareholding(symbol: string): Promise<ShareholdingData>
   return { symbol: symbol.toUpperCase(), quarters, promoterLatest, promoterChange, trend };
 }
 
+const noon = (date: string) => new Date(`${date} 12:00:00 GMT+0530`);
+
+/**
+ * The next results day of every company that has announced one. Companies must
+ * tell the exchange before the board meets, so these dates are official.
+ */
+export async function nseUpcomingResults(): Promise<Map<string, Date>> {
+  const rows = await nseJson<Array<{ symbol: string; purpose: string; date: string }>>("/api/event-calendar?index=equities");
+  const from = Date.now() - 36 * 3_600_000;
+  const next = new Map<string, Date>();
+  for (const r of rows) {
+    const day = noon(r.date);
+    if (!/results/i.test(r.purpose) || !(day.getTime() > from)) continue;
+    const known = next.get(r.symbol);
+    if (!known || day < known) next.set(r.symbol, day);
+  }
+  return next;
+}
+
 /** Historical board-meeting dates for financial results (newest first). */
 export async function nseResultsDates(symbol: string, limit = 9): Promise<Date[]> {
   const rows = await nseJson<
@@ -403,7 +430,7 @@ export async function nseResultsDates(symbol: string, limit = 9): Promise<Date[]
   return rows
     .filter((r) => /financial results|results/i.test(r.purpose))
     .filter((r) => (seen.has(r.date) ? false : (seen.add(r.date), true)))
-    .map((r) => new Date(`${r.date} 12:00:00 GMT+0530`))
+    .map((r) => noon(r.date))
     .filter((d) => !Number.isNaN(d.getTime()) && d.getTime() < Date.now())
     .sort((a, b) => b.getTime() - a.getTime())
     .slice(0, limit);
@@ -426,7 +453,7 @@ export interface NseConstituents {
   unchanged?: number;
 }
 
-/** Constituent-level data for an index · needs the cookie session. */
+/** The stocks of an index. Needs the cookie session. */
 export async function nseIndexConstituents(index: string): Promise<NseConstituents> {
   const data = await nseJson<{
     data: NseStockRow[];

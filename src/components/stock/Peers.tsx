@@ -48,7 +48,7 @@ function summary(me: ScreenerRow, peers: ScreenerRow[]): string {
 
 /** The largest companies in the same sector, side by side. */
 export function Peers({ symbol }: { symbol: string }) {
-  const { data, isLoading } = useScreener();
+  const { data, isLoading, isError } = useScreener();
   const view = useMemo(() => {
     const me = data?.rows.find((r) => r.symbol === symbol);
     if (!data || !me?.sector) return null;
@@ -68,14 +68,20 @@ export function Peers({ symbol }: { symbol: string }) {
         {isLoading ? (
           <SkeletonRows rows={8} />
         ) : !view || view.all.length < 2 ? (
-          <p className="hint">No other company from this sector is in our list of about 130 stocks.</p>
+          <p className="hint">
+            {isError
+              ? "The comparison did not load. Reload the page in a minute to try again."
+              : view
+                ? "No other company from this sector is on the screener list."
+                : "This company is not on the screener list, so there is nothing to compare it with."}
+          </p>
         ) : (
           <>
             <p className="hint">
               {summary(view.me, view.all)} The screener score uses a different scale from the score at the top of this
               page, so compare it only within this list.
             </p>
-            <div className="max-md:contents scrollx">
+            <div className="scrollx max-[820px]:contents">
               <table className="t">
                 <thead>
                   <tr>
@@ -119,7 +125,7 @@ export function Peers({ symbol }: { symbol: string }) {
                     </LinkRow>
                   ))}
                 </tbody>
-                <tfoot className="max-md:hidden">
+                <tfoot className="max-[820px]:hidden">
                   <tr>
                     <td>Sector median</td>
                     <td />

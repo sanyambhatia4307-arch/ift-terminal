@@ -16,6 +16,13 @@ const SHORT: Record<string, string> = {
   GODREJCP: "Godrej Consumer", VBL: "Varun", UBL: "United Brew.", DIVISLAB: "Divi's", TORNTPHARM: "Torrent",
   ZYDUSLIFE: "Zydus", AUROPHARMA: "Aurobindo", HAVELLS: "Havells", PHOENIXLTD: "Phoenix", OBEROIRLTY: "Oberoi",
   GODREJPROP: "Godrej", ZEEL: "Zee", SUNTV: "Sun TV", NETWORK18: "Network18", CUB: "City Union",
+  MAXHEALTH: "Max Health", ADANIENSOL: "Adani Energy", BAJAJHLDNG: "Bajaj Holdings", CGPOWER: "CG Power", HDFCAMC: "HDFC AMC", HYUNDAI: "Hyundai",
+  MAZDOCK: "Mazagon", MUTHOOTFIN: "Muthoot", SOLARINDS: "Solar Ind.", TMCV: "Tata Motors CV", VAML: "Vedanta Alum.", LICHSGFIN: "LIC Housing",
+  SBICARD: "SBI Card", CENTRALBK: "Central Bank", MAHABANK: "BoM", PSB: "Punjab & Sind", BANDHANBNK: "Bandhan", OFSS: "Oracle Fin.",
+  SONACOMS: "Sona BLW", TIINDIA: "Tube Inv.", AJANTPHARM: "Ajanta", GLAND: "Gland", MANKIND: "Mankind", SAILIFE: "Sai Life", PATANJALI: "Patanjali",
+  RADICO: "Radico", UNITDSPR: "United Spirits", GODFRYPHLP: "Godfrey", APLAPOLLO: "APL Apollo", HINDCOPPER: "Hind. Copper", LLOYDSME: "Lloyds Metals",
+  AEGISLOG: "Aegis", ATGL: "Adani Gas", BHEL: "BHEL", "GVT&D": "GE Vernova", HINDPETRO: "HPCL", IGL: "Indraprastha", JPPOWER: "JP Power",
+  MGL: "Mahanagar", PETRONET: "Petronet", ABREL: "Birla Estates", SUZLON: "Suzlon", OIL: "Oil India", TORNTPOWER: "Torrent Power",
 };
 
 /** "Reliance Industries Limited" becomes "Reliance Industries". */
@@ -82,7 +89,17 @@ const INDEX: Record<string, string> = {
   "NIFTY MIDCAP 100": "Midcap 100",
   "NIFTY SMLCAP 100": "Smallcap 100",
   "NIFTY IT": "Nifty IT",
-  "NIFTY FIN SERVICE": "Financial services",
+  "NIFTY MIDCAP 150": "Midcap 150",
+  "NIFTY SMLCAP 250": "Smallcap 250",
+  "NIFTY MID SELECT": "Midcap Select",
+  "NIFTY MIDCAP SELECT": "Midcap Select",
+  "NIFTY FIN SERVICE": "Nifty Financial Services",
+  "NIFTY PSU BANK": "Nifty PSU Bank",
+  "NIFTY PVT BANK": "Nifty Private Bank",
+  "NIFTY INFRA": "Nifty Infrastructure",
+  "NIFTY CONSR DURBL": "Nifty Consumer Durables",
+  "NIFTY OIL AND GAS": "Nifty Oil & Gas",
+  "NIFTY SERV SECTOR": "Nifty Services",
   "INDIA VIX": "India VIX",
 };
 
@@ -97,6 +114,9 @@ const SECTOR_INDEX: Record<string, string> = {
   "NIFTY PSU BANK": "PSU bank",
   "NIFTY PVT BANK": "Private bank",
   "NIFTY INFRA": "Infrastructure",
+  "NIFTY CONSR DURBL": "Consumer durables",
+  "NIFTY OIL AND GAS": "Oil and gas",
+  "NIFTY SERV SECTOR": "Services",
 };
 
 /** "NIFTY PHARMA" becomes "Pharma". */

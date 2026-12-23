@@ -48,7 +48,7 @@ export function HeatMap({ title = "Market map" }: { title?: string }) {
         card: [
           ["Price", fmtInr(s.last)],
           ["Today", <Change key="c" value={s.changePercent} />],
-          ["Market value", fmtInrCompact(s.marketCap)],
+          ...(s.marketCap ? [["Market value", fmtInrCompact(s.marketCap)] as [string, string]] : []),
         ],
       };
     });

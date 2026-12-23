@@ -1,6 +1,6 @@
 import { cached } from "@/lib/cache";
 import { mapPool } from "@/lib/pool";
-import { INDEX_CONSTITUENTS } from "@/lib/data/constituents";
+import { ALSO_SCREENED, INDEX_CONSTITUENTS } from "@/lib/data/constituents";
 import { getFundamentals, getQuotes } from "@/lib/market";
 import type { FundamentalsData, StockQuote } from "@/types/market";
 
@@ -51,9 +51,9 @@ export interface ScreenerPayload {
   generatedAt: number;
 }
 
-/** Distinct, liquid universe: the union of every curated index list. */
+/** Every company of the indices we keep a list for, and a few large ones outside them. */
 function universeSymbols(): string[] {
-  const set = new Set<string>();
+  const set = new Set<string>(ALSO_SCREENED);
   for (const list of Object.values(INDEX_CONSTITUENTS)) for (const s of list) set.add(s);
   return [...set].sort();
 }
@@ -152,7 +152,7 @@ async function assemble(): Promise<ScreenerPayload> {
       const qs = await getQuotes(chunk);
       for (const q of qs) quoteMap.set(q.symbol.toUpperCase(), q);
     } catch {
-      /* chunk failed · those names fall back to fundamentals price */
+      /* this part failed, so its stocks use the price from the company figures */
     }
   }
 
@@ -167,12 +167,14 @@ async function assemble(): Promise<ScreenerPayload> {
   const rows = symbols.map((s, i) => buildRow(s, quoteMap.get(s.toUpperCase()), funds[i]));
   const covered = rows.filter((r) => r.pe != null || r.roe != null || r.revGrowth != null).length;
   const sectors = [...new Set(rows.map((r) => r.sector).filter((x): x is string => !!x))].sort();
+  // An empty table must not be kept as if it were the answer.
+  if (covered < symbols.length / 4) throw new Error("Company figures are not available right now");
 
   return { rows, universe: symbols.length, covered, sectors, generatedAt: Date.now() };
 }
 
 export function getScreener(): Promise<ScreenerPayload> {
-  return cached("screener:v1", 30 * 60 * 1000, assemble);
+  return cached("screener:v4", (p) => (p.covered > p.universe * 0.9 ? 30 : 5) * 60 * 1000, assemble);
 }
 
 export interface SectorMedians {

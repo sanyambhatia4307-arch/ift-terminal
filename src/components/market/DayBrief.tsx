@@ -1,8 +1,9 @@
 "use client";
 
+import { useBreadth } from "@/components/market/breadth";
 import { changeWords } from "@/components/ui/change";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useIndices, useMovers, usePulse } from "@/hooks/queries";
+import { useIndices, usePulse } from "@/hooks/queries";
 import { fmt } from "@/lib/format";
 import { sectorIndexLabel } from "@/lib/names";
 import type { IndexQuote } from "@/types/market";
@@ -23,14 +24,10 @@ export function sectorSentence(sectors: IndexQuote[]): string {
 /** What happened today in words, next to the three numbers behind it. */
 export function DayBrief() {
   const { data: indices } = useIndices();
-  const { data: movers } = useMovers();
+  const { up, down, same, total } = useBreadth();
   const { data: pulse } = usePulse();
 
   const nifty = indices?.headline.find((i) => i.symbol === "NIFTY 50");
-  const up = movers?.advances ?? nifty?.advances;
-  const down = movers?.declines ?? nifty?.declines ?? 0;
-  const same = movers?.unchanged ?? nifty?.unchanged ?? 0;
-  const total = (up ?? 0) + down + same;
   const vixIndex = indices?.headline.find((i) => i.symbol === "INDIA VIX");
   const vix = vixIndex ? { last: vixIndex.last, changePercent: vixIndex.changePercent } : pulse?.vix;
   const fii = pulse?.flows?.find((f) => f.category.startsWith("FII"));
@@ -39,7 +36,7 @@ export function DayBrief() {
 
   const brief = [
     indices ? sectorSentence(indices.sectors) : "",
-    up !== undefined && total ? `${up} of the ${total} stocks rose.` : "",
+    total ? `${up} of the ${total} stocks in the Nifty 50 rose.` : "",
     pulse?.summary ?? "",
   ]
     .filter(Boolean)
@@ -59,7 +56,7 @@ export function DayBrief() {
         )}
       </div>
       <dl className="facts c6">
-        {up !== undefined && total > 0 && (
+        {total > 0 && (
           <>
             <dt>
               {up} of {total}

@@ -12,15 +12,22 @@ interface Entry<T> {
 }
 
 const store = new Map<string, Entry<unknown>>();
+const running = new Map<string, Promise<unknown>>();
 
+/** The time can depend on the answer, so that an incomplete one is asked for again sooner. */
 export async function cached<T>(
   key: string,
-  ttlMs: number,
+  ttl: number | ((value: T) => number),
   fetcher: () => Promise<T>,
   staleFactor = 20
 ): Promise<T> {
   const now = Date.now();
   const entry = store.get(key) as Entry<T> | undefined;
+  const keep = (value: T) => {
+    const at = Date.now();
+    const ttlMs = typeof ttl === "number" ? ttl : ttl(value);
+    store.set(key, { value, freshUntil: at + ttlMs, staleUntil: at + ttlMs * staleFactor, refreshing: false });
+  };
 
   if (entry && now < entry.freshUntil) return entry.value;
 
@@ -29,14 +36,7 @@ export async function cached<T>(
     if (!entry.refreshing) {
       entry.refreshing = true;
       fetcher()
-        .then((value) => {
-          store.set(key, {
-            value,
-            freshUntil: Date.now() + ttlMs,
-            staleUntil: Date.now() + ttlMs * staleFactor,
-            refreshing: false,
-          });
-        })
+        .then(keep)
         .catch(() => {
           entry.refreshing = false;
         });
@@ -44,14 +44,17 @@ export async function cached<T>(
     return entry.value;
   }
 
-  const value = await fetcher();
-  store.set(key, {
-    value,
-    freshUntil: now + ttlMs,
-    staleUntil: now + ttlMs * staleFactor,
-    refreshing: false,
-  });
-  return value;
+  // Everyone who asks while the first answer is on its way waits for that one.
+  const asked = running.get(key) as Promise<T> | undefined;
+  if (asked) return asked;
+  const answer = fetcher()
+    .then((value) => {
+      keep(value);
+      return value;
+    })
+    .finally(() => running.delete(key));
+  running.set(key, answer);
+  return answer;
 }
 
 /** Try sources in order; first one that resolves wins. */

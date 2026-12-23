@@ -7,7 +7,7 @@ import { ResultsBrief } from "@/components/earnings/EarningsBrief";
 import { ExpandRow } from "@/components/ui/expand-row";
 import { stockHref } from "@/components/ui/link-row";
 
-/** "Confirmed" for one day, or the last day of the range the feed gives. */
+/** "Confirmed" once the exchange has the date, else an estimate with the last day of its range. */
 function status(e: EarningsEntry): string {
   if (e.confirmed) return "Confirmed";
   const end = e.end ? dayNumber(e.end) : null;

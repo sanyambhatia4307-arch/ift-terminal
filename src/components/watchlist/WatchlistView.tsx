@@ -185,7 +185,7 @@ export function WatchlistView() {
                   </p>
                 )}
                 <p className="cap mt-4">
-                  {quotes.length > 0 && `Updated at ${fmtTime(live.updatedAt)}. `}Prices refresh every 45 seconds and can be up to 15
+                  {quotes.length > 0 && live.updatedAt > 0 && `Updated at ${fmtTime(live.updatedAt)}. `}Prices refresh every 45 seconds and can be up to 15
                   minutes late.
                 </p>
               </>

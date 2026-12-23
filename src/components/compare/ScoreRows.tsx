@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { Stock } from "@/components/compare/use-compare";
+import { noScore } from "@/components/stock/Score";
 import { stockHref } from "@/components/ui/link-row";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { PillarScore } from "@/lib/analysis/engine";
@@ -134,11 +135,11 @@ export function ScoreRows({ stocks }: { stocks: Stock[] }) {
           Value asks if the price is low for what the company earns. Momentum follows the recent price. Sentiment reads the
           headlines. Safety is 100 minus the risk score, so more is better on every row. Not investment advice.
         </p>
-        {missing.length > 0 && (
-          <p className="cap mt-2">
-            No score for {missing.map((s) => s.name).join(", ")}. It needs about a year of prices.
+        {missing.map((s) => (
+          <p className="cap mt-2" key={s.symbol}>
+            {s.name}: {noScore(s.analysis.error)}
           </p>
-        )}
+        ))}
       </section>
     </div>
   );

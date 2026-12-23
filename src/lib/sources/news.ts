@@ -75,17 +75,17 @@ const COMMON = new Set(
 );
 
 /**
- * Google ranks by relevance and goes back years. So the last week is asked for
+ * Google ranks by relevance and goes back years. So the last days are asked for
  * as well, where a story has to name the subject because those matches are
  * looser, and old stories are dropped when enough recent ones are left.
  */
-async function recentFirst(query: string, window: string): Promise<NewsItem[]> {
+async function recentFirst(query: string, windows: string[]): Promise<NewsItem[]> {
   const subject = query.toLowerCase().split(/[^a-z0-9&]+/).filter((w) => w.length > 2 && !COMMON.has(w));
-  const [any, week] = await Promise.all([
+  const [any, ...fresh] = await Promise.all([
     googleNewsRss(query),
-    googleNewsRss(`${query} when:${window}`).catch(() => [] as NewsItem[]),
+    ...windows.map((w) => googleNewsRss(`${query} when:${w}`).catch(() => [] as NewsItem[])),
   ]);
-  const named = week.filter((n) => !subject.length || subject.some((w) => n.title.toLowerCase().includes(w)));
+  const named = fresh.flat().filter((n) => !subject.length || subject.some((w) => n.title.toLowerCase().includes(w)));
   const all = [...any, ...named].filter((n) => !NOT_A_STORY.test(n.title));
   const recent = all.filter((n) => Date.now() - Date.parse(n.publishedAt) < OLD);
   return recent.length >= 8 ? recent : all;
@@ -94,8 +94,8 @@ async function recentFirst(query: string, window: string): Promise<NewsItem[]> {
 /** Aggregate, dedupe near-identical headlines, newest first. An empty list means that nothing matched. */
 export async function aggregatedNews(query?: string): Promise<NewsItem[]> {
   const feeds = query
-    ? [recentFirst(query, "7d")]
-    : [recentFirst("indian stock market nifty sensex", "1d"), etMarketsRss()];
+    ? [recentFirst(query, ["2d", "7d"])]
+    : [recentFirst("indian stock market nifty sensex", ["1d"]), etMarketsRss()];
 
   const settled = await Promise.allSettled(feeds);
   const all = settled

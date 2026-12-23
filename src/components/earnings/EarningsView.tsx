@@ -10,7 +10,7 @@ import { Skeleton, SkeletonRows } from "@/components/ui/skeleton";
 import { useEarnings } from "@/hooks/queries";
 import { NIFTY50 } from "@/lib/data/nifty50";
 
-const SOURCE = "Results dates for the Nifty 50. They come from a public feed, and companies can move them.";
+const SOURCE = "Results dates for the Nifty 50, from the exchange once a company announces one and estimated until then.";
 
 /** "Wipro", "TCS and Infosys", "Titan, Grasim and 2 others". */
 function names(d: ResultDay): string {
@@ -60,7 +60,7 @@ export function EarningsView() {
             <p>
               {isError
                 ? "The results dates could not be loaded."
-                : "No results dates are published right now. The list can be empty between results seasons, and it refreshes every 12 hours."}
+                : "No results dates are published right now. The list can be empty between results seasons, and it refreshes every few hours."}
             </p>
             <button type="button" className="btn" onClick={() => refetch()}>
               Try again
@@ -114,12 +114,9 @@ export function EarningsView() {
                 {confirmed} of {data.length}
               </dt>
               <dd>
-                <b>dates are marked confirmed,</b> which means the feed gives a single day.{" "}
-                {confirmed === data.length
-                  ? "None is an estimate."
-                  : data.length - confirmed === 1
-                    ? "The other one is an estimate, given as a range of days."
-                    : `The other ${data.length - confirmed} are estimates, given as a range of days.`}
+                <b>{confirmed === 1 ? "date is confirmed," : "dates are confirmed,"}</b> because the company has told the exchange.{" "}
+                {confirmed < data.length &&
+                  `${data.length - confirmed === 1 ? "The other one is" : `The other ${data.length - confirmed} are`} Yahoo's estimate and can move by a week or two.`}
               </dd>
             </dl>
           </div>

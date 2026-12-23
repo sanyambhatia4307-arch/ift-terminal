@@ -1,5 +1,6 @@
 "use client";
 
+import { useBreadth } from "@/components/market/breadth";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { Change } from "@/components/ui/change";
 import { useMarketStatus, useMovers } from "@/hooks/queries";
@@ -10,8 +11,7 @@ import type { Mover } from "@/types/market";
 export function MarketsHeader() {
   const { data } = useMovers();
   const { data: status } = useMarketStatus();
-  const up = data?.advances ?? 0;
-  const total = up + (data?.declines ?? 0) + (data?.unchanged ?? 0);
+  const { up, total, loading } = useBreadth();
   const name = (m: Mover | undefined) => (m ? companyName(m.symbol, m.name) : "");
   const best = data?.gainers[0];
   const worst = data?.losers[0];
@@ -19,8 +19,14 @@ export function MarketsHeader() {
   return (
     <PageHeader
       title="Markets"
-      big={total ? `${up} of ${total}` : "n/a"}
-      move={status?.isOpen ? "stocks in the Nifty 50 are up" : "stocks in the Nifty 50 closed up"}
+      big={total ? `${up} of ${total}` : loading ? "\u00a0" : undefined}
+      move={
+        total
+          ? `stocks in the Nifty 50 ${status?.isOpen ? "are" : "closed"} up`
+          : loading
+            ? "\u00a0"
+            : "Prices for the Nifty 50 are not loading. They refresh on their own every minute."
+      }
       subtitle={
         best && worst ? (
           <>

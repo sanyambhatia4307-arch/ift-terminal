@@ -214,7 +214,7 @@ export function ScreenerView() {
             </button>
           )}
           <p className="count" role="status">
-            {data ? `${rows.length} of ${universe.length} stocks` : "Loading stocks"}
+            {data ? `${rows.length} of ${universe.length} stocks` : isError ? "The list did not load" : "Loading stocks"}
           </p>
         </div>
         {more && (

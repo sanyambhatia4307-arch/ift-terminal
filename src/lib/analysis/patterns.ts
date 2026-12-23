@@ -1,3 +1,4 @@
+import { fmtPrice } from "@/lib/format";
 import type { Candle } from "@/types/market";
 
 /**
@@ -5,13 +6,19 @@ import type { Candle } from "@/types/market";
  *
  * Extracts swing pivots, fits trendlines through the recent highs and lows,
  * and classifies the shape (triangles, wedges, channels, ranges, double
- * tops/bottoms). Returns the trendline endpoints so the chart can draw them as
- * helper lines, plus a measured-move target and a plain expectation.
+ * tops/bottoms). Returns the trendlines so the chart can draw them as helper
+ * lines, plus a measured-move target and a plain expectation. A level that the
+ * price has already passed is described as passed, not as something to wait for.
  */
 
+/** A straight line over daily sessions, counted from the last one. */
 export interface TrendLine {
-  p1: { time: number; price: number };
-  p2: { time: number; price: number };
+  /** Sessions before the last one where the line begins */
+  from: number;
+  /** Its price on the last session */
+  now: number;
+  /** What each session adds */
+  step: number;
 }
 
 export interface ChartShape {
@@ -23,10 +30,10 @@ export interface ChartShape {
   resistance?: TrendLine;
   support?: TrendLine;
   targetPrice?: number; // measured-move objective on breakout
-  targetPct?: number;
   breakoutLevel?: number; // the close that would confirm the shape, or end a channel
   breakoutDirection?: "up" | "down";
-  apexTime?: number; // where the rails are projected to converge / break
+  /** The price is already beyond that level */
+  passed: boolean;
 }
 
 interface Pivot {
@@ -68,16 +75,16 @@ function fit(points: Pivot[]): { slope: number; intercept: number } | null {
   return { slope, intercept };
 }
 
-const rs = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
-const toward = (side: "above" | "below", level: number, target: number) =>
-  `A close ${side} ${rs(level)} would point towards ${rs(target)}.`;
+/** A dip between two tops, or a rise between two bottoms, counts from this share of the price. */
+const DEPTH = 0.03;
 
-export function detectShape(candles: Candle[]): ChartShape | null {
+/** Prices in the sentences carry the currency. Leave it out for an index. */
+export function detectShape(candles: Candle[], currency?: string): ChartShape | null {
   if (candles.length < 60) return null;
   const win = Math.min(candles.length, 120);
   const seg = candles.slice(-win);
   const last = seg[seg.length - 1].close;
-  const lastTime = seg[seg.length - 1].time;
+  const say = (n: number) => fmtPrice(n, currency);
 
   const ph = pivots(seg, 5, "high");
   const pl = pivots(seg, 5, "low");
@@ -95,27 +102,11 @@ export function detectShape(candles: Candle[]): ChartShape | null {
   const lineAt = (f: { slope: number; intercept: number }, i: number) => f.slope * i + f.intercept;
   const startI = Math.min(ph[0].i, pl[0].i);
   const endI = seg.length - 1;
+  const top = lineAt(rf, endI);
+  const floor = lineAt(sf, endI);
 
-  // Project the rails forward so the breakout / apex zone is visible on-chart.
-  const steps: number[] = [];
-  for (let i = 1; i < seg.length; i++) steps.push(seg[i].time - seg[i - 1].time);
-  steps.sort((a, b) => a - b);
-  const medStep = steps[Math.floor(steps.length / 2)] || 86400;
-  const EXT = Math.round(win * 0.18); // extend ~18% of the window into the future
-  const fwdI = endI + EXT;
-  const fwdTime = lastTime + EXT * medStep;
-
-  const resistance: TrendLine = {
-    p1: { time: seg[startI].time, price: lineAt(rf, startI) },
-    p2: { time: fwdTime, price: lineAt(rf, fwdI) },
-  };
-  const support: TrendLine = {
-    p1: { time: seg[startI].time, price: lineAt(sf, startI) },
-    p2: { time: fwdTime, price: lineAt(sf, fwdI) },
-  };
-
-  // Pattern height for measured moves (band width at the right edge).
-  const widthNow = lineAt(rf, endI) - lineAt(sf, endI);
+  // Pattern height for measured moves, and whether the lines close in on each other.
+  const widthNow = top - floor;
   const widthStart = lineAt(rf, startI) - lineAt(sf, startI);
   const converging = Math.abs(widthNow) < Math.abs(widthStart) * 0.7;
   const height = Math.abs(widthStart);
@@ -127,98 +118,120 @@ export function detectShape(candles: Candle[]): ChartShape | null {
   const supDn = supSlope < -FLAT;
   const supFlat = !supUp && !supDn;
 
-  let shape = "Sideways range";
-  let signal: ChartShape["signal"] = "neutral";
-  let expectation = "The price has been moving between two levels. A clear close beyond either one would end the range.";
+  const beyond = (dir: "up" | "down", level: number) => (dir === "up" ? last > level : last < level);
+  const side = (dir: "up" | "down") => (dir === "up" ? "above" : "below");
+
+  /** What a close beyond the level would point to, or points to once the price is there. */
+  const outlook = (dir: "up" | "down", level: number, target: number) =>
+    !beyond(dir, level)
+      ? `A close ${side(dir)} ${say(level)} would point towards ${say(target)}.`
+      : beyond(dir, target)
+        ? `The price has closed ${side(dir)} ${say(level)} and has already passed the ${say(target)} the shape points to.`
+        : `The price has closed ${side(dir)} ${say(level)}, which points towards ${say(target)}.`;
+
+  let shape: string;
+  let signal: ChartShape["signal"];
+  let expectation: string;
   let target: number | undefined;
-  let breakoutLevel: number | undefined;
-  let breakoutDirection: "up" | "down" | undefined;
-  const resAtEnd = lineAt(rf, endI);
-  const supAtEnd = lineAt(sf, endI);
+  let level: number;
+  let dir: "up" | "down";
 
-  // Double top / bottom take precedence when two peaks/troughs align.
-  const lastTwoHighs = ph.slice(-2);
-  const lastTwoLows = pl.slice(-2);
-  const doubleTop =
-    lastTwoHighs.length === 2 &&
-    Math.abs(lastTwoHighs[0].price - lastTwoHighs[1].price) / last < 0.02 &&
-    lastTwoHighs[1].i - lastTwoHighs[0].i > 8;
-  const doubleBottom =
-    lastTwoLows.length === 2 &&
-    Math.abs(lastTwoLows[0].price - lastTwoLows[1].price) / last < 0.02 &&
-    lastTwoLows[1].i - lastTwoLows[0].i > 8;
+  /** Triangles and wedges: a break to the expected side, or to the other one, which ends the shape. */
+  const breaks = (words: string, expected: "up" | "down", goal: number) => {
+    const other = expected === "up" ? "down" : "up";
+    const edge = (d: "up" | "down") => (d === "up" ? top : floor);
+    if (beyond(other, edge(other))) {
+      dir = other;
+      level = edge(other);
+      signal = "neutral";
+      expectation = `${words} But the price has closed ${side(other)} ${say(level)}, so the shape no longer holds.`;
+      return;
+    }
+    dir = expected;
+    level = edge(expected);
+    target = goal;
+    expectation = `${words} ${outlook(expected, level, goal)}`;
+  };
 
-  if (doubleTop && last < lastTwoHighs[0].price) {
+  // Double tops and bottoms come first. The level to watch is the turn between
+  // the two, and a shape that has already reached its target is no longer news.
+  const twin = (kind: "top" | "bottom") => {
+    const [a, b] = (kind === "top" ? ph : pl).slice(-2);
+    if (Math.abs(a.price - b.price) / last >= 0.02 || b.i - a.i <= 8) return null;
+    const between = seg.slice(a.i + 1, b.i);
+    const neck = kind === "top" ? Math.min(...between.map((c) => c.low)) : Math.max(...between.map((c) => c.high));
+    const goal = neck + (neck - a.price);
+    const alive = kind === "top" ? last < a.price && last > goal : last > a.price && last < goal;
+    return alive && Math.abs(a.price - neck) / a.price >= DEPTH ? { neck, goal } : null;
+  };
+  const doubleTop = twin("top");
+  const doubleBottom = doubleTop ? null : twin("bottom");
+
+  if (doubleTop) {
     shape = "Double top";
     signal = "bearish";
-    const neckline = Math.min(...pl.slice(-3).map((p) => p.price));
-    target = neckline - (lastTwoHighs[0].price - neckline);
-    breakoutLevel = neckline;
-    breakoutDirection = "down";
-    expectation = `The price turned down twice near the same high. ${toward("below", neckline, target)}`;
-  } else if (doubleBottom && last > lastTwoLows[0].price) {
+    dir = "down";
+    level = doubleTop.neck;
+    target = doubleTop.goal;
+    expectation = `The price turned down twice near the same high. ${outlook(dir, level, target)}`;
+  } else if (doubleBottom) {
     shape = "Double bottom";
     signal = "bullish";
-    const neckline = Math.max(...ph.slice(-3).map((p) => p.price));
-    target = neckline + (neckline - lastTwoLows[0].price);
-    breakoutLevel = neckline;
-    breakoutDirection = "up";
-    expectation = `The price turned up twice near the same low. ${toward("above", neckline, target)}`;
+    dir = "up";
+    level = doubleBottom.neck;
+    target = doubleBottom.goal;
+    expectation = `The price turned up twice near the same low. ${outlook(dir, level, target)}`;
+  } else if (widthNow <= 0) {
+    // The two lines have already crossed, so there is nothing left between them.
+    return null;
   } else if (converging && resDn && supUp) {
     shape = "Symmetrical triangle";
-    const up = supSlope + resSlope >= 0;
     signal = "neutral";
-    breakoutDirection = up ? "up" : "down";
-    breakoutLevel = up ? resAtEnd : supAtEnd;
-    target = last + (up ? height : -height);
-    expectation = `Highs are falling while lows are rising, so the range is tightening. ${toward(up ? "above" : "below", breakoutLevel, target)}`;
+    const way = last > top ? "up" : last < floor ? "down" : supSlope + resSlope >= 0 ? "up" : "down";
+    breaks("Highs are falling while lows are rising, so the range is tightening.", way, way === "up" ? top + height : floor - height);
   } else if (resFlat && supUp) {
     shape = "Ascending triangle";
     signal = "bullish";
-    breakoutLevel = resAtEnd;
-    breakoutDirection = "up";
-    target = resAtEnd + height;
-    expectation = `Highs are level while lows are rising. ${toward("above", resAtEnd, target)}`;
+    breaks("Highs are level while lows are rising.", "up", top + height);
   } else if (resDn && supFlat) {
     shape = "Descending triangle";
     signal = "bearish";
-    breakoutLevel = supAtEnd;
-    breakoutDirection = "down";
-    target = supAtEnd - height;
-    expectation = `Highs are falling while lows are level. ${toward("below", supAtEnd, target)}`;
+    breaks("Highs are falling while lows are level.", "down", floor - height);
   } else if (converging && resUp && supUp) {
     shape = "Rising wedge";
     signal = "bearish";
-    breakoutLevel = supAtEnd;
-    breakoutDirection = "down";
-    target = last - height;
-    expectation = `Highs and lows are both rising but closing in on each other, which often ends in a fall. ${toward("below", supAtEnd, target)}`;
+    breaks("Highs and lows are both rising but closing in on each other, which often ends in a fall.", "down", floor - height);
   } else if (converging && resDn && supDn) {
     shape = "Falling wedge";
     signal = "bullish";
-    breakoutLevel = resAtEnd;
-    breakoutDirection = "up";
-    target = last + height;
-    expectation = `Highs and lows are both falling but closing in on each other, which often ends in a rise. ${toward("above", resAtEnd, target)}`;
+    breaks("Highs and lows are both falling but closing in on each other, which often ends in a rise.", "up", top + height);
   } else if (resUp && supUp) {
     shape = "Rising channel";
-    signal = "bullish";
-    breakoutLevel = supAtEnd;
-    breakoutDirection = "down";
-    expectation = `Highs and lows are both rising. A close below ${rs(supAtEnd)} would break that trend.`;
+    dir = "down";
+    level = floor;
+    const over = beyond(dir, level);
+    signal = over ? "neutral" : "bullish";
+    expectation = over
+      ? `Highs and lows were both rising, but the price has closed below ${say(level)}, which breaks that trend.`
+      : `Highs and lows are both rising. A close below ${say(level)} would break that trend.`;
   } else if (resDn && supDn) {
     shape = "Falling channel";
-    signal = "bearish";
-    breakoutLevel = resAtEnd;
-    breakoutDirection = "up";
-    expectation = `Highs and lows are both falling. A close above ${rs(resAtEnd)} would break that trend.`;
+    dir = "up";
+    level = top;
+    const over = beyond(dir, level);
+    signal = over ? "neutral" : "bearish";
+    expectation = over
+      ? `Highs and lows were both falling, but the price has closed above ${say(level)}, which breaks that trend.`
+      : `Highs and lows are both falling. A close above ${say(level)} would break that trend.`;
   } else {
-    // Range / Rectangle: two-sided; flag the nearer edge as the trigger.
-    const distUp = Math.abs(resAtEnd - last);
-    const distDn = Math.abs(last - supAtEnd);
-    breakoutDirection = distUp <= distDn ? "up" : "down";
-    breakoutLevel = breakoutDirection === "up" ? resAtEnd : supAtEnd;
-    expectation = `The price is moving between ${rs(supAtEnd)} and ${rs(resAtEnd)}. A clear close beyond either one would end the range.`;
+    // A range has two sides. The nearer one is the level to watch.
+    shape = "Sideways range";
+    signal = "neutral";
+    dir = Math.abs(top - last) <= Math.abs(last - floor) ? "up" : "down";
+    level = dir === "up" ? top : floor;
+    expectation = beyond(dir, level)
+      ? `The price was moving between ${say(floor)} and ${say(top)} and has now closed ${side(dir)} that range.`
+      : `The price is moving between ${say(floor)} and ${say(top)}. A clear close beyond either one would end the range.`;
   }
 
   const touches = ph.length + pl.length;
@@ -226,19 +239,19 @@ export function detectShape(candles: Candle[]): ChartShape | null {
 
   const slopeWord = (s: number) => (s > FLAT ? "rising" : s < -FLAT ? "falling" : "level");
   const description = `Highs are ${slopeWord(resSlope)} and lows are ${slopeWord(supSlope)} over the last ${win} sessions, read from ${ph.length} high and ${pl.length} low turning points.`;
+  const round2 = (n: number) => Math.round(n * 100) / 100;
 
   return {
     shape,
     signal,
     confidence,
     description,
-    expectation,
-    resistance,
-    support,
-    targetPrice: target ? Math.round(target * 100) / 100 : undefined,
-    targetPct: target ? Math.round(((target - last) / last) * 10000) / 100 : undefined,
-    breakoutLevel: breakoutLevel ? Math.round(breakoutLevel * 100) / 100 : undefined,
-    breakoutDirection,
-    apexTime: fwdTime,
+    expectation: expectation!,
+    resistance: { from: endI - startI, now: top, step: rf.slope },
+    support: { from: endI - startI, now: floor, step: sf.slope },
+    targetPrice: target !== undefined ? round2(target) : undefined,
+    breakoutLevel: round2(level!),
+    breakoutDirection: dir!,
+    passed: beyond(dir!, level!),
   };
 }

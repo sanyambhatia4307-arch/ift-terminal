@@ -22,7 +22,7 @@ export const usePortfolio = create<PortfolioState>()(
       holdings: [],
       add: (h) =>
         set((s) => {
-          // Same symbol again → merge into a weighted-average position.
+          // The same stock again: one holding at the average price.
           const existing = s.holdings.find((x) => x.symbol === h.symbol);
           if (existing) {
             const totalQty = existing.qty + h.qty;

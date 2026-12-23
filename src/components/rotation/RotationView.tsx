@@ -99,7 +99,9 @@ export function RotationView() {
                                   {i < inside.length - 1 && ", "}
                                 </span>
                               ))
-                            : "None now"}
+                            : ranked.length
+                              ? "None now"
+                              : "n/a"}
                         </dd>
                       </div>
                     );
@@ -122,6 +124,8 @@ export function RotationView() {
             >
               {isLoading ? (
                 <SkeletonRows rows={12} height={48} />
+              ) : !sectors.length ? (
+                <p className="hint">Sector prices are not loading. This page refreshes on its own every 15 minutes.</p>
               ) : (
                 <table className="t">
                   <thead>

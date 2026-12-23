@@ -9,7 +9,7 @@ import { fmtDay } from "@/lib/format";
 
 /** The next few result dates, grouped by day. */
 export function NextResults({ limit = 8 }: { limit?: number }) {
-  const { data, isLoading } = useEarnings();
+  const { data, isLoading, isError } = useEarnings();
   const days = new Map<string, NonNullable<typeof data>>();
   for (const e of (data ?? []).slice(0, limit)) {
     const day = fmtDay(e.start);
@@ -20,7 +20,11 @@ export function NextResults({ limit = 8 }: { limit?: number }) {
       {isLoading ? (
         <SkeletonRows rows={6} height={44} />
       ) : days.size === 0 ? (
-        <p className="hint">No dates announced for the Nifty 50 yet.</p>
+        <p className="hint">
+          {isError
+            ? "The result dates did not load. Reload the page in a minute to try again."
+            : "No dates announced for the Nifty 50 yet."}
+        </p>
       ) : (
         <ul className="dates">
           {[...days].map(([day, list]) => (

@@ -135,7 +135,11 @@ function buildSummary(global: GlobalQuote[]): string {
   const asia = avg("Asia");
 
   const out: string[] = [];
-  if (us !== null) {
+  // New York trades from the evening until past midnight in India. Its prices are at most a quarter of an hour old then.
+  const trading = global.some((g) => g.group === "US" && g.asOf && Date.now() / 1000 - g.asOf < 30 * 60);
+  if (us !== null && trading) {
+    out.push(`US shares are ${us > 0.3 ? "higher" : us < -0.3 ? "lower" : "little changed"} in trading now.`);
+  } else if (us !== null) {
     const close = us > 0.3 ? "closed firm" : us < -0.3 ? "closed weak" : "closed flat";
     const same = fut === null || Math.abs(fut) <= 0.2 ? 0 : Math.sign(fut);
     const usDir = us > 0.3 ? 1 : us < -0.3 ? -1 : 0;

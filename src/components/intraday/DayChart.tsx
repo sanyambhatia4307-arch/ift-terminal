@@ -69,7 +69,7 @@ export function DayChart({ a, name }: { a: IntradayAnalysis; name: string }) {
       <Section title={end ? `Five minute bars, ${fmtDay(end.time)}` : "Five minute bars"} className="c12">
         <ReadLine
           candle={at !== null ? candles[at] : undefined}
-          before={at !== null && at > 0 ? candles[at - 1].close : undefined}
+          before={at ? candles[at - 1]?.close : undefined}
           time={fmtTime}
           hint="Point at the chart to read any bar. On a phone, press and hold."
         />

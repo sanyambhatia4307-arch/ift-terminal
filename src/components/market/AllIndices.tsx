@@ -67,8 +67,9 @@ export function AllIndices() {
       <td className="lap">{fmt(i.open)}</td>
       <td>{fmt(i.low)}</td>
       <td>{fmt(i.high)}</td>
-      <td>{fmt(i.yearLow)}</td>
-      <td>{fmt(i.yearHigh)}</td>
+      {/* The exchange sends 0 for an index younger than a year. */}
+      <td>{fmt(i.yearLow || undefined)}</td>
+      <td>{fmt(i.yearHigh || undefined)}</td>
       <td>{fmt(i.pe, 1)}</td>
       <td>{fmt(i.pb, 1)}</td>
       <td>{i.divYield === undefined ? "n/a" : `${fmt(i.divYield)}%`}</td>

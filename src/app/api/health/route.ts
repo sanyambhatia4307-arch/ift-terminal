@@ -1,6 +1,6 @@
 export const dynamic = "force-dynamic";
 
-/** Lightweight health / version probe · reports the exact deployed commit. */
+/** Says that the app is up, and which commit is live. */
 export function GET() {
   return Response.json({
     ok: true,

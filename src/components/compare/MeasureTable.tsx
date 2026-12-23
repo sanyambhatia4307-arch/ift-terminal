@@ -56,7 +56,7 @@ const MEASURES: Array<[string, string, (f: FundamentalsData, q?: StockQuote) => 
 ];
 
 const WIDTH: Record<number, string> = { 1: "max-w-[600px]", 2: "max-w-[860px]", 3: "max-w-[1120px]" };
-const FIRST = "sticky left-0 z-[1] bg-background max-md:!w-[142px] max-md:min-w-[142px] max-md:whitespace-normal";
+const FIRST = "sticky left-0 z-[1] bg-background max-[820px]:!w-[142px] max-[820px]:min-w-[142px] max-[820px]:whitespace-normal";
 
 /** Twelve measures, one column per stock. The first column stays in view when it scrolls. */
 export function MeasureTable({ stocks }: { stocks: Stock[] }) {

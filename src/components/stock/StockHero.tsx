@@ -9,6 +9,7 @@ import { Icon, Tri } from "@/components/ui/icon";
 import { Seg } from "@/components/ui/seg";
 import { useChart, useForecast, useQuote } from "@/hooks/queries";
 import { useWidth } from "@/hooks/use-width";
+import { isIndex } from "@/lib/data/index-symbols";
 import { direction, fmt, fmtChange, fmtDate, fmtDay, fmtMonth, fmtTime, fmtVolume, fmtYear } from "@/lib/format";
 import { extent, gutter, linePath, PHONE, r1, scale, type Point } from "@/lib/horizon";
 import { companyName, indexLabel } from "@/lib/names";
@@ -19,8 +20,6 @@ import type { ForecastResult } from "@/lib/analysis/forecast";
 import type { Candle } from "@/types/market";
 
 const GEO = { wide: { top: 404, low: 600, h: 658 }, phone: { top: 424, low: 564, h: 626 } };
-
-export const isIndex = (symbol: string) => /^(NIFTY .+|SENSEX|INDIA VIX)$/.test(symbol);
 
 export function displayName(symbol: string, name?: string): string {
   return isIndex(symbol) ? indexLabel(symbol) : companyName(symbol, name);
@@ -57,12 +56,15 @@ function Horizon({
   candles,
   prev,
   forecast,
+  empty,
 }: {
   name: string;
   rangeKey: RangeKey;
   candles: Candle[];
   prev?: number;
   forecast?: ForecastResult;
+  /** What to say when there is no line to draw. Left out while it loads. */
+  empty?: string;
 }) {
   const [ref, w] = useWidth();
   const n = candles.length;
@@ -140,7 +142,7 @@ function Horizon({
       aria-valuemax={Math.max(0, (d?.pts.length ?? 1) - 1)}
       aria-valuenow={Math.max(0, at ?? n - 1)}
       aria-valuetext={
-        !d ? "Loading" : p && at !== null ? `${fmt(p.bear)} to ${fmt(p.bull)}, ${aheadText(at - n + 1)}` : closeText(at ?? n - 1)
+        !d ? (empty ?? "Loading") : p && at !== null ? `${fmt(p.bear)} to ${fmt(p.bull)}, ${aheadText(at - n + 1)}` : closeText(at ?? n - 1)
       }
       {...props}
     >
@@ -189,6 +191,11 @@ function Horizon({
             <Sun x={x} y={y} />
           </g>
         </svg>
+      )}
+      {!ready && empty && (
+        <p className="noline">
+          <span className="wrap">{empty}</span>
+        </p>
       )}
       {d?.flags && forecast && !future && (
         <div className="fade" aria-hidden>
@@ -258,10 +265,17 @@ export function StockHero({
 }) {
   const { data: q, isError } = useQuote(symbol);
   const spec = rangeOf(rangeKey);
-  const { data: chart } = useChart(symbol, spec.range, spec.interval);
+  const { data: chart, isError: noChart } = useChart(symbol, spec.range, spec.interval);
   const { data: forecast } = useForecast(symbol, AHEAD, spec.fan);
   const visit = useRecent((s) => s.visit);
   const name = displayName(symbol, q?.name);
+  // Rupees go without saying, and an index has points.
+  const unit = !q || q.currency === "INR" || isIndex(symbol) ? "" : q.currency === "USD" ? "US dollars" : q.currency;
+  const empty = noChart
+    ? "The price history did not load. Choose another range, or try again in a minute."
+    : chart && chart.candles.length < 2
+      ? "The feed has no price history for this range. Try another one."
+      : undefined;
 
   useEffect(() => {
     if (q?.name) visit({ symbol, name: displayName(symbol, q.name) });
@@ -283,6 +297,7 @@ export function StockHero({
               <>
                 <p className="big">
                   <FlashValue value={q.last}>{fmt(q.last)}</FlashValue>
+                  {unit && <span className="unit">{unit}</span>}
                 </p>
                 <p className="move">
                   <span className={direction(q.changePercent)}>
@@ -327,6 +342,14 @@ export function StockHero({
                   <dd>{fmt(q?.previousClose)}</dd>
                 </>
               )}
+              {q?.asOf ? (
+                <>
+                  <dt>Last trade</dt>
+                  <dd>
+                    {fmtDay(q.asOf)}, {fmtTime(q.asOf)}
+                  </dd>
+                </>
+              ) : null}
             </dl>
             <div className="sideseg">
               <Seg label="Range" options={RANGE_OPTIONS} value={rangeKey} onChange={onRange} />
@@ -340,6 +363,7 @@ export function StockHero({
         candles={chart?.candles ?? []}
         prev={q?.previousClose ?? chart?.previousClose}
         forecast={spec.fan ? forecast : undefined}
+        empty={empty}
       />
     </section>
   );

@@ -20,7 +20,6 @@ export interface AiAnalysis {
   baseReturnPct: number; // over horizonSessions
   bullReturnPct: number;
   bearReturnPct: number;
-  confidence: number;
   models: EnsembleModelView[];
   generatedAt: number;
 }
@@ -87,7 +86,6 @@ async function build(symbol: string): Promise<AiAnalysis> {
     baseReturnPct: ens.baseReturnPct,
     bullReturnPct: ens.bullReturnPct,
     bearReturnPct: ens.bearReturnPct,
-    confidence: ens.confidence,
     models: ens.models,
     generatedAt: Date.now(),
   };

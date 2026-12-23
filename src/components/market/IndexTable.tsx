@@ -21,6 +21,8 @@ export function IndexTable() {
     <Section title="Indices" right={<Link href="/markets">All markets</Link>}>
       {isLoading ? (
         <SkeletonRows rows={8} height={66} />
+      ) : !rows.length ? (
+        <p className="hint">Index levels are not loading. They refresh on their own every 30 seconds.</p>
       ) : (
         <table className="t roomy">
           <thead>

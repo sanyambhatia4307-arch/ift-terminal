@@ -19,6 +19,7 @@ export interface Pick {
 interface Part<T> {
   data?: T;
   isLoading: boolean;
+  error: Error | null;
 }
 
 export interface Stock {

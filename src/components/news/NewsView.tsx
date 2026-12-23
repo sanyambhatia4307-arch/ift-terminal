@@ -11,8 +11,8 @@ import { fmtAgo } from "@/lib/format";
 
 const TOPICS: Array<{ value: string; label: string; query?: string }> = [
   { value: "markets", label: "Markets" },
-  { value: "earnings", label: "Earnings", query: "indian company quarterly results earnings" },
-  { value: "macro", label: "RBI and macro", query: "RBI repo rate india inflation GDP" },
+  { value: "earnings", label: "Earnings", query: "(Q2 OR Q3 OR quarterly) results net profit crore" },
+  { value: "macro", label: "RBI and macro", query: 'RBI (inflation OR "repo rate" OR GDP OR rupee)' },
   { value: "ipos", label: "IPOs", query: "india IPO listing NSE BSE" },
   { value: "global", label: "Global", query: "global markets fed dow nasdaq asia" },
 ];

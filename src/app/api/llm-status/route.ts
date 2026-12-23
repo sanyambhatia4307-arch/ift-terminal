@@ -3,7 +3,7 @@ import { getPaidBudgetStatus, freeModel, paidModels } from "@/lib/analysis/llm";
 
 export const dynamic = "force-dynamic";
 
-/** Paid-tier LLM budget status · check spend headroom at a glance. */
+/** How much of the daily budget for the paid models is left. */
 export function GET() {
   return handle(async () => {
     const budget = getPaidBudgetStatus();

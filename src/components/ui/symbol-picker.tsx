@@ -5,9 +5,6 @@ import { useSymbolSearch } from "@/hooks/queries";
 import { tidyName } from "@/lib/names";
 import { cn } from "@/lib/utils";
 
-/** NSE listings end in .NS in the search feed. The app uses the bare symbol. */
-const NSE = /\.NS$/;
-
 /**
  * Find a stock by company name or symbol. Picking one calls onPick with the
  * bare symbol. With `keep`, the box goes on showing the choice, which suits a
@@ -52,10 +49,9 @@ export function SymbolPicker({
     const seen = new Set(exclude ?? []);
     const list: Array<{ symbol: string; name: string }> = [];
     for (const r of query.length >= 2 ? (data ?? []) : []) {
-      const symbol = r.symbol.replace(NSE, "");
-      if (!NSE.test(r.symbol) || seen.has(symbol)) continue;
-      seen.add(symbol);
-      list.push({ symbol, name: tidyName(r.name, symbol) });
+      if (r.exchange !== "NSE" || seen.has(r.symbol)) continue;
+      seen.add(r.symbol);
+      list.push({ symbol: r.symbol, name: tidyName(r.name, r.symbol) });
       if (list.length === 7) break;
     }
     return list;

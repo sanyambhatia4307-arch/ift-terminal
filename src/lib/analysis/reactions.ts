@@ -6,7 +6,7 @@ import { yahooEarningsHistory, type EpsSurprise } from "@/lib/sources/yahoo";
  * Results-reaction history: how the stock actually moved across each of its
  * recent earnings prints. Result dates come from NSE's board-meeting
  * calendar; since announcements land both intraday and post-close, the
- * reaction is measured close-before-print → first close after the print
+ * reaction is measured from the close before the print to the first close after it
  * (spans the announcement either way).
  */
 
@@ -27,7 +27,7 @@ export interface ReactionsResult {
     positiveRate: number; // 0..1
     bestPct: number;
     worstPct: number;
-    avgAbsPct: number; // typical magnitude · sizing input
+    avgAbsPct: number; // typical size of the move
   } | null;
   surprises: EpsSurprise[];
   generatedAt: number;
@@ -47,7 +47,7 @@ export async function buildReactions(symbol: string): Promise<ReactionsResult> {
 
   for (const d of dates) {
     const t = d.getTime() / 1000;
-    // Last close strictly before the announcement day…
+    // Last close strictly before the announcement day
     let prevIdx = -1;
     for (let i = candles.length - 1; i >= 0; i--) {
       if (candles[i].time < t - 6 * 3600) {
@@ -55,7 +55,7 @@ export async function buildReactions(symbol: string): Promise<ReactionsResult> {
         break;
       }
     }
-    // …and the first close after the announcement day ends.
+    // and the first close after the announcement day ends.
     let postIdx = -1;
     for (let i = 0; i < candles.length; i++) {
       if (candles[i].time > t + 18 * 3600) {

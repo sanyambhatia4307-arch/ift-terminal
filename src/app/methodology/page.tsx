@@ -89,26 +89,26 @@ const WEIGHTS: Array<[string, number]> = [
 const SHAPES: Array<[name: string, seen: string, trigger: string, target: string]> = [
   [
     "Double top",
-    "The last two swing highs are within 2% of each other and more than 8 bars apart, and the price is below the first",
-    "Close below the neckline, the lowest of the last 3 swing lows",
+    "The last two swing highs are within 2% of each other and more than 8 bars apart, the price fell 3% or more between them, and it is below the first now",
+    "Close below the neckline, the lowest price between the two tops",
     "Neckline − (top − neckline)",
   ],
   [
     "Double bottom",
-    "The same with swing lows, and the price is above the first",
-    "Close above the neckline, the highest of the last 3 swing highs",
+    "The same with swing lows: a rise of 3% or more between them, and the price is above the first now",
+    "Close above the neckline, the highest price between the two bottoms",
     "Neckline + (neckline − bottom)",
   ],
   [
     "Symmetrical triangle",
     "The lines converge, the upper one falling and the lower one rising",
     "Close beyond the line in the direction of the two slopes added together",
-    "Price ± height",
+    "Upper line + height, or lower line − height",
   ],
   ["Ascending triangle", "The upper line is flat and the lower one rises", "Close above the upper line", "Upper line + height"],
   ["Descending triangle", "The upper line falls and the lower one is flat", "Close below the lower line", "Lower line − height"],
-  ["Rising wedge", "The lines converge and both rise", "Close below the lower line", "Price − height"],
-  ["Falling wedge", "The lines converge and both fall", "Close above the upper line", "Price + height"],
+  ["Rising wedge", "The lines converge and both rise", "Close below the lower line", "Lower line − height"],
+  ["Falling wedge", "The lines converge and both fall", "Close above the upper line", "Upper line + height"],
   ["Rising channel", "Both lines rise and do not converge", "Close below the lower line, which ends the channel", "None"],
   ["Falling channel", "Both lines fall and do not converge", "Close above the upper line, which ends the channel", "None"],
   ["Sideways range", "Anything else", "Close beyond the nearer edge", "None"],
@@ -228,7 +228,16 @@ export default function MethodologyPage() {
                     "The store",
                     "A value is reused until its time is up. After that the old value is still shown at once while a new one loads behind it.",
                   ],
-                  ["Second source, prices", "Indices and movers use the NSE first, then Yahoo Finance if the NSE refuses."],
+                  ["Second source, prices", "Indices, movers and market hours use the NSE first. If it refuses, prices come from Yahoo Finance and the hours from the clock."],
+                  [
+                    "The latest day",
+                    "Overnight, Yahoo Finance often sends the last trading day of a daily chart empty. That day is then filled in from its five minute prices. An index day that is missing further back comes from the NSE.",
+                  ],
+                  [
+                    "Second source, company figures",
+                    "Yahoo Finance limits how often its company summary can be read. When it refuses, the same figures are worked out from the published statements, the number of shares and the price. Analyst views and holdings are missing until the summary is back.",
+                  ],
+                  ["Result dates", "The NSE lists the board meetings that companies have announced. Until a date is there, Yahoo's estimate is shown and marked as one."],
                   ["Second source, AI", "Two paid models, then one free model, then the version made by rules alone."],
                 ]}
               />
@@ -243,11 +252,12 @@ export default function MethodologyPage() {
                   ["10 minutes", "The score, the AI reading, the projection and IPO news"],
                   ["15 minutes", "Sector rotation"],
                   ["30 minutes", "The screener, strongest trends and results summaries"],
-                  ["6 hours", "Company figures, estimates and beta"],
-                  ["12 hours", "Shareholding, result dates and moves after results"],
-                  ["24 hours", "Yearly financial statements"],
+                  ["6 hours", "Company figures, estimates, beta and result dates"],
+                  ["12 hours", "Shareholding and moves after results"],
+                  ["24 hours", "Financial statements"],
                 ]}
               />
+              <p className="hint mt-4">An answer with parts missing is asked for again sooner, after 5 to 60 minutes.</p>
             </Part>
 
             <Part
@@ -321,7 +331,7 @@ export default function MethodologyPage() {
                     "Counts as 100 − risk, so more risk lowers the total. The stock page shows it already turned round, as Safety, so that a longer bar is better in every part.",
                   ],
                   ["Stance", "Constructive at 68 or more, Balanced from 45 to 67, Cautious below 45"],
-                  ["Confidence", "High with 6 or 7 parts, medium with 4 or 5, low with fewer"],
+                  ["Confidence", "High with 6 or 7 parts, medium with 4 or 5, low with fewer. Always low for a stock with under 200 daily prices."],
                   [
                     "Reasons for",
                     "Parts scoring 58 or more, ranked by weight × distance from 50. The first reason of each is shown, up to 4.",
@@ -331,8 +341,8 @@ export default function MethodologyPage() {
               />
               <Note>
                 As a rough guide, read 66 or more in one part as strong, 45 to 65 as middling and below 45 as weak. The
-                text beside the score is written by an AI model from the numbers on the page, or put together by rule when
-                no model answers. It never changes the score.
+                text beside the score is written by an AI model from price indicators, a few company figures and recent
+                headlines, or put together by rule when no model answers. It never changes the score.
               </Note>
 
               <Sub>The seven parts</Sub>
@@ -526,7 +536,7 @@ export default function MethodologyPage() {
               id="screener"
               title="Screener score"
               where={page("/screener", "Screener")}
-              lede="The screener scores about 130 stocks on four factors. Each factor is the average of the figures available, and the overall score is the plain average of the factors that exist. The bands are fixed, because the screener ranks the whole list against itself."
+              lede="The screener scores about 200 stocks on four factors. Each factor is the average of the figures available, and the overall score is the plain average of the factors that exist. The bands are fixed, because the screener ranks the whole list against itself."
             >
               <Sub>Concepts</Sub>
               <Concepts items={CONCEPTS.screener} />
@@ -569,12 +579,12 @@ export default function MethodologyPage() {
               </ScorePart>
               <ScorePart name="Growth" weight="A quarter of the score">
                 <Ladder
-                  label="Revenue, year on year"
+                  label="Revenue, latest quarter against a year before"
                   steps={[["18% or more", 88], ["10% or more", 72], ["4% or more", 56], ["0% or more", 44]]}
                   otherwise={22}
                 />
                 <Ladder
-                  label="Earnings per share, year on year"
+                  label="Profit, latest quarter against a year before"
                   steps={[["20% or more", 88], ["10% or more", 72], ["0% or more", 54]]}
                   otherwise={24}
                 />
@@ -592,7 +602,7 @@ export default function MethodologyPage() {
               <Rows
                 lift
                 rows={[
-                  ["PEG", "P/E ÷ earnings per share growth in %, only when both are above zero"],
+                  ["PEG", "P/E ÷ profit growth of the latest quarter in %, only when both are above zero"],
                   ["Overall", "Average of the Value, Quality, Growth and Momentum scores that are available"],
                   ["Map colour", "One blue scale for the overall score, pale at 40 and full at 79. Stocks outside your filters fade."],
                 ]}
@@ -601,15 +611,15 @@ export default function MethodologyPage() {
               <Sub>Ready made screens</Sub>
               <Rows
                 rows={[
-                  ["All names", "No filter, sorted by overall score."],
+                  ["All stocks", "No filter, sorted by overall score."],
                   [
                     "Quality compounders",
-                    "Return on equity of 15% or more, debt up to 0.6 times equity and earnings growth of 8% or more, sorted by quality.",
+                    "Return on equity of 15% or more, debt up to 0.6 times equity and profit growth of 8% or more in the latest quarter, sorted by quality.",
                   ],
                   ["Value", "P/E up to 20 and P/B up to 3, sorted by value."],
-                  ["Growth leaders", "Revenue and earnings growth both 12% or more, sorted by growth."],
+                  ["Growth leaders", "Revenue and profit growth both 12% or more in the latest quarter, sorted by growth."],
                   ["Momentum", "Above the 200 day average and within 12% of the 52 week high, sorted by momentum."],
-                  ["Low debt, high ROE", "Debt up to 0.5 times equity and return on equity of 15% or more, sorted by quality."],
+                  ["Low debt, high return", "Debt up to 0.5 times equity and return on equity of 15% or more, sorted by quality."],
                 ]}
               />
               <Note>
@@ -735,7 +745,8 @@ export default function MethodologyPage() {
                   ["5. Converging", "The gap between the lines today is under 70% of the gap at the start"],
                   ["6. Height", "The gap between the lines at the start of the window. It sets the size of the target."],
                   ["7. Confidence", "High with 7 or more turning points, medium with 5 or 6, low with fewer"],
-                  ["8. Drawing", "The lines run on past today by 18% of the window, about 22 sessions, to show where a break would come"],
+                  ["8. Drawing", "The lines run on for 21 sessions past today, to show where a break would come"],
+                  ["9. Already passed", "Once the price has closed beyond the level, the page says so and no longer asks you to watch for it. A close beyond the other line ends the shape."],
                   ["Distance to target", "(target ÷ price − 1) × 100"],
                 ]}
               />
@@ -781,7 +792,7 @@ export default function MethodologyPage() {
               id="scenario"
               title="The next 30 sessions"
               where="stock pages, on the 1M, 3M, 6M and 1Y charts"
-              lede="A range of possible outcomes, not a forecast. Two paid AI models read the same facts and answer on their own: a year of price indicators, a few company figures, the shape of the chart and up to 18 recent headlines."
+              lede="A range of what could happen, not a forecast, and the price can end above or below it. Two paid AI models read the same facts and answer on their own: a year of price indicators, a few company figures, the shape of the chart and up to 18 recent headlines."
             >
               <Sub>Concepts</Sub>
               <Concepts items={CONCEPTS.scenario} />
@@ -819,7 +830,7 @@ export default function MethodologyPage() {
               id="sentiment"
               title="News sentiment"
               where="the Sentiment part of the score, and the signals beside the chart"
-              lede="Headlines are read by the AI models when they are available. When they are not, words are counted, as set out below."
+              lede="Headlines are read by the AI models when they are available. When they are not, words are counted for the score, as set out below. The news signal beside the chart needs an AI reading."
             >
               <Sub>Concepts</Sub>
               <Concepts items={CONCEPTS.sentiment} />
@@ -951,7 +962,7 @@ export default function MethodologyPage() {
               <Examples items={EXAMPLES.rotation} />
               <Note>
                 The twelve sectors: bank, IT, auto, pharma, FMCG, metal, realty, energy, financial services, PSU bank, media
-                and infrastructure. A sector with fewer than 30 closes is not placed in a group.
+                and infrastructure. A sector needs 64 closes to be placed in a group.
               </Note>
             </Part>
 
@@ -971,7 +982,7 @@ export default function MethodologyPage() {
               <Rows
                 lift
                 rows={[
-                  ["Stocks that rose", "Count of the Nifty 50 that are up, down and unchanged on the day"],
+                  ["Stocks that rose", "The NSE's own count of the Nifty 50 stocks that are up, down and unchanged on the day"],
                   ["Best and worst sector", "The sector indices with the highest and lowest change on the day"],
                   [
                     "Map colour",
@@ -983,7 +994,7 @@ export default function MethodologyPage() {
               <Sub>The sentence on world markets</Sub>
               <Rows
                 rows={[
-                  ["US shares", "The average move of the S&P 500, Nasdaq and Dow. Above +0.3% is firm, below −0.3% is weak, and the rest is flat."],
+                  ["US shares", "The average move of the S&P 500, Nasdaq and Dow. Above +0.3% is firm, below −0.3% is weak, and the rest is flat. While New York is trading, the sentence says higher or lower and leaves out the futures."],
                   ["US futures", "The average of the S&P and Nasdaq futures. Beyond ±0.2% they point higher or lower."],
                   ["Asia", "The average of the Nikkei and Hang Seng. Beyond ±0.3% it is higher or lower, otherwise mixed."],
                 ]}
@@ -1131,7 +1142,7 @@ export default function MethodologyPage() {
                       "Data quality",
                       "Free company figures for Indian stocks can be incomplete or old. A missing figure is skipped. When a whole part has none, confidence in the score is lower.",
                     ],
-                    ["Coverage", "The screener and the sector medians cover about 130 large and mid sized companies, not the full market."],
+                    ["Coverage", "The screener and the sector medians cover about 200 large and mid sized companies, not the full market."],
                     ["Sectors", "Sectors are broad, so conglomerates and unusual businesses can end up with poor peers."],
                     [
                       "Scoring bands",

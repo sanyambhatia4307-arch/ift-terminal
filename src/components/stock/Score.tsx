@@ -56,8 +56,14 @@ function Part({ p }: { p: ReturnType<typeof asPart> }) {
   );
 }
 
+/** Too little history is one thing, a failed request another. */
+export const noScore = (error: Error | null) =>
+  error?.message.startsWith("Insufficient")
+    ? "There is no score yet. It needs at least 30 days of prices."
+    : "The score did not load. Reload the page to try again.";
+
 export function Score({ symbol }: { symbol: string }) {
-  const { data: a, isLoading } = useAnalysis(symbol);
+  const { data: a, isLoading, error } = useAnalysis(symbol);
 
   if (isLoading) {
     return (
@@ -79,7 +85,7 @@ export function Score({ symbol }: { symbol: string }) {
       <section className="row stop" id="score" style={{ marginTop: 44 }}>
         <div className="c12">
           <h2>Score</h2>
-          <p className="hint mt-3">There is not enough price history to work out a score. It needs about a year of prices.</p>
+          <p className="hint mt-3">{noScore(error)}</p>
         </div>
       </section>
     );
@@ -98,8 +104,10 @@ export function Score({ symbol }: { symbol: string }) {
         </p>
         <p className="read">{a.narrative}</p>
         <p className="cap mt-4">
-          {byAi ? "Written by an AI model from the numbers on this page" : "Put together by rule from the numbers on this page"},{" "}
-          {fmtAgo(a.generatedAt)}. Not investment advice.
+          {byAi
+            ? "Written by an AI model from the price indicators, a few company figures and recent headlines"
+            : "Put together by rule from the numbers on this page"}
+          , {fmtAgo(a.generatedAt)}. Not investment advice.
         </p>
       </div>
       <div className="c7">

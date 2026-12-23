@@ -6,6 +6,7 @@ import type { CommodityRow } from "@/app/api/commodities/route";
 import { PriceCanvas, ReadLine } from "@/components/chart/PriceCanvas";
 import { NewsItems } from "@/components/market/NewsList";
 import { RANGE_OPTIONS, rangeOf, type RangeKey } from "@/components/stock/ranges";
+import { noScore } from "@/components/stock/Score";
 import { Bars } from "@/components/ui/bars";
 import { Change } from "@/components/ui/change";
 import { stockHref } from "@/components/ui/link-row";
@@ -83,7 +84,7 @@ function Chart({ symbol, name, money }: { symbol: string; name: string; money: s
       </div>
       <ReadLine
         candle={at !== null ? candles[at] : undefined}
-        before={at !== null && at > 0 ? candles[at - 1]?.close : undefined}
+        before={at ? candles[at - 1]?.close : undefined}
         time={when}
         hint="Point at the chart to read any bar. On a phone, press and hold."
       />
@@ -109,13 +110,13 @@ function Chart({ symbol, name, money }: { symbol: string; name: string; money: s
 }
 
 function Reading({ symbol }: { symbol: string }) {
-  const { data: a, isLoading } = useAnalysis(symbol);
+  const { data: a, isLoading, error } = useAnalysis(symbol);
   if (isLoading) return <SkeletonRows rows={9} height={40} />;
   if (!a) {
     return (
       <>
         <h3>Score</h3>
-        <p className="hint mt-2">There is no score for this one. It needs about a year of daily prices.</p>
+        <p className="hint mt-2">{noScore(error)}</p>
       </>
     );
   }

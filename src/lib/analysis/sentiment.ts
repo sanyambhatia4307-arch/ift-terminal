@@ -1,8 +1,8 @@
 import type { NewsItem } from "@/types/market";
 
 /**
- * Lexicon-based headline sentiment. Deliberately simple and transparent ·
- * each headline is scored by bullish/bearish keyword hits so the result
+ * Lexicon-based headline sentiment. Deliberately simple and transparent.
+ * Each headline is scored by bullish/bearish keyword hits so the result
  * is explainable, free, and deterministic.
  */
 

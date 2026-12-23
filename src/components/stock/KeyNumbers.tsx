@@ -48,7 +48,7 @@ export function KeyNumbers({ symbol }: { symbol: string }) {
   );
 }
 
-/** Profit and balance sheet figures for the last twelve months. */
+/** Profit and balance sheet figures for the last twelve months. Growth compares the latest quarter with the same one a year before. */
 export function TwelveMonths({ symbol }: { symbol: string }) {
   const { data: f, isLoading } = useFundamentals(symbol);
   if (isLoading) return <SkeletonRows rows={10} height={38} />;
@@ -58,8 +58,8 @@ export function TwelveMonths({ symbol }: { symbol: string }) {
       items={[
         ["Revenue", fmtMoney(f.totalRevenue, f.financialCurrency)],
         ["Net profit", fmtMoney(f.netIncome, f.financialCurrency)],
-        ["Revenue growth", f.revenueGrowth != null ? fmtPct(f.revenueGrowth * 100, true, 1) : "n/a"],
-        ["Profit growth", f.earningsGrowth != null ? fmtPct(f.earningsGrowth * 100, true, 1) : "n/a"],
+        ["Revenue growth, latest quarter", f.revenueGrowth != null ? fmtPct(f.revenueGrowth * 100, true, 1) : "n/a"],
+        ["Profit growth, latest quarter", f.earningsGrowth != null ? fmtPct(f.earningsGrowth * 100, true, 1) : "n/a"],
         ["Net margin", share(f.profitMargin)],
         ["Operating margin", share(f.operatingMargin)],
         ["Return on equity", share(f.returnOnEquity)],

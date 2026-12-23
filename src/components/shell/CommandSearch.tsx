@@ -3,20 +3,19 @@
 import { Command } from "cmdk";
 import { useRouter } from "next/navigation";
 import { Dialog } from "radix-ui";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { OPEN_SEARCH_EVENT } from "@/components/shell/events";
 import { NAV } from "@/components/shell/nav-items";
 import { startRouteProgress } from "@/components/shell/RouteProgress";
 import { Change } from "@/components/ui/change";
 import { Icon } from "@/components/ui/icon";
 import { useIndices, useQuotes, useSymbolSearch } from "@/hooks/queries";
+import { INDEX_YAHOO } from "@/lib/data/index-symbols";
 import { indexLabel, tidyName } from "@/lib/names";
 import { useRecent } from "@/stores/recent";
 
-/** Strip Yahoo suffixes so app routes use bare NSE-style symbols. */
-function toAppSymbol(symbol: string): string {
-  return symbol.replace(/\.(NS|BO)$/, "");
-}
+/** Indices with a page of their own. One of them goes by two symbols. */
+const INDICES = Object.keys(INDEX_YAHOO).filter((s) => s !== "NIFTY MIDCAP SELECT");
 
 function isTyping(target: EventTarget | null) {
   const el = target as HTMLElement | null;
@@ -64,22 +63,31 @@ export function CommandSearch() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const { data: results, isFetching } = useSymbolSearch(query);
+  const { data: results, isFetching, isError } = useSymbolSearch(query);
   const { data: indices } = useIndices();
   const recent = useRecent((s) => s.items);
   const clearRecent = useRecent((s) => s.clear);
 
+  // No button on the page belongs to this box, so it remembers where the focus was and gives it back.
+  const from = useRef<HTMLElement | null>(null);
+  const shown = useRef(open);
+  shown.current = open;
+
   useEffect(() => {
+    const openNow = () => {
+      from.current = document.activeElement as HTMLElement | null;
+      setOpen(true);
+    };
     const down = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
-        setOpen((o) => !o);
+        if (shown.current) setOpen(false);
+        else openNow();
       } else if (e.key === "/" && !isTyping(e.target)) {
         e.preventDefault();
-        setOpen(true);
+        openNow();
       }
     };
-    const openNow = () => setOpen(true);
     document.addEventListener("keydown", down);
     window.addEventListener(OPEN_SEARCH_EVENT, openNow);
     return () => {
@@ -101,7 +109,12 @@ export function CommandSearch() {
     () =>
       q.length < 2
         ? []
-        : (indices?.all ?? []).filter((i) => `${i.symbol} ${indexLabel(i.symbol)}`.toLowerCase().includes(q)).slice(0, 4),
+        : INDICES.map((symbol) => {
+            const live = indices?.all.find((i) => i.symbol === symbol);
+            return { symbol, name: indexLabel(symbol), full: live?.name ?? "", change: live?.changePercent };
+          })
+            .filter((i) => `${i.symbol} ${i.name} ${i.full}`.toLowerCase().includes(q))
+            .slice(0, 4),
     [q, indices]
   );
   const { data: quotes } = useQuotes(open ? recentMatches.map((r) => r.symbol) : []);
@@ -126,6 +139,10 @@ export function CommandSearch() {
         <Dialog.Overlay className="fixed inset-0 z-50 bg-[#101d3899] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
         <Dialog.Content
           aria-describedby={undefined}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            from.current?.focus({ preventScroll: true });
+          }}
           className="fixed top-3 left-1/2 z-50 w-[calc(100%-1.5rem)] max-w-[620px] -translate-x-1/2 overflow-hidden rounded-lg bg-white text-ink shadow-[0_30px_90px_-20px_#101d3899] outline-none sm:top-[12vh]"
         >
           <Dialog.Title className="sr-only">Search a stock, index or page</Dialog.Title>
@@ -148,7 +165,9 @@ export function CommandSearch() {
                   ? "Type two letters or more to search stocks."
                   : isFetching
                     ? "Searching"
-                    : `Nothing matches "${query.trim()}". Try a company name or its NSE symbol.`}
+                    : isError
+                      ? "The search did not go through. Try again in a moment."
+                      : `Nothing matches "${query.trim()}". Try a company name or its NSE symbol.`}
               </Command.Empty>
 
               {recentMatches.length > 0 && (
@@ -191,9 +210,9 @@ export function CommandSearch() {
                     <Row
                       key={i.symbol}
                       value={`index:${i.symbol}`}
-                      name={indexLabel(i.symbol)}
+                      name={i.name}
                       detail="Index"
-                      right={<Change value={i.changePercent} />}
+                      right={i.change !== undefined ? <Change value={i.change} /> : undefined}
                       onSelect={() => go(`/stock/${encodeURIComponent(i.symbol)}`)}
                     />
                   ))}
@@ -201,10 +220,10 @@ export function CommandSearch() {
                     <Row
                       key={r.symbol}
                       value={`stock:${r.symbol}`}
-                      name={tidyName(r.name, toAppSymbol(r.symbol))}
-                      detail={toAppSymbol(r.symbol)}
+                      name={tidyName(r.name, r.symbol)}
+                      detail={r.symbol}
                       right={<span className="text-[13px] text-second">{r.exchange}</span>}
-                      onSelect={() => go(`/stock/${encodeURIComponent(toAppSymbol(r.symbol))}`)}
+                      onSelect={() => go(`/stock/${encodeURIComponent(r.symbol)}`)}
                     />
                   ))}
                 </Command.Group>

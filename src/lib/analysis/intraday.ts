@@ -57,12 +57,13 @@ export async function buildIntradayAnalysis(key: string): Promise<IntradayAnalys
   const sessions = groupBySession(chart.candles);
   if (sessions.length < 2) throw new Error("Insufficient intraday history");
 
-  const marketOpen = status?.isOpen ?? false;
   // During market hours the last group is the live session and pivots come
-  // from the prior day. When closed, the last full session becomes the basis
-  // for the NEXT session's levels.
-  const current = marketOpen ? sessions[sessions.length - 1] : null;
-  const basis = marketOpen ? sessions[sessions.length - 2] : sessions[sessions.length - 1];
+  // from the prior day. When closed, and in the minutes before the first bar of
+  // a day arrives, the last full session is the basis for the coming levels.
+  const newest = sessions[sessions.length - 1];
+  const marketOpen = (status?.isOpen ?? false) && newest.date === istDay(Date.now() / 1000);
+  const current = marketOpen ? newest : null;
+  const basis = marketOpen ? sessions[sessions.length - 2] : newest;
 
   // The official daily bar where there is one. The last five minute bar of a
   // day is not its close, which the exchange averages over the final half hour.
@@ -77,7 +78,7 @@ export async function buildIntradayAnalysis(key: string): Promise<IntradayAnalys
   const tc = 2 * pivot - bc;
   const range = bHigh - bLow;
 
-  const display = current ?? sessions[sessions.length - 1];
+  const display = newest;
   const closes = display.candles.map((c) => c.close);
   const last = closes[closes.length - 1];
   const previousClose = quote?.previousClose ?? sessions[sessions.length - 2].candles.at(-1)!.close;

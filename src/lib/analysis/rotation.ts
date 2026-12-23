@@ -137,7 +137,7 @@ async function assemble(): Promise<RotationPayload> {
       rs6M: round(rs6M),
       rsLevel: round(now?.level),
       rsMomentum: round(now?.momentum),
-      rsScore: rs3M != null ? round(rs3M * 0.5 + (rs1M ?? 0) * 0.3 + (rs6M ?? 0) * 0.2) : undefined,
+      rsScore: rs1M != null && rs3M != null && rs6M != null ? round(rs3M * 0.5 + rs1M * 0.3 + rs6M * 0.2) : undefined,
       quadrant: now ? quadrantOf(now) : undefined,
       trail: trail.map((p) => ({ level: round(p.level)!, momentum: round(p.momentum)! })),
     };

@@ -34,6 +34,13 @@ export function fmtInr(n: number | undefined | null, digits = 2): string {
   return `${n < 0 ? MINUS : ""}₹${nf(digits).format(Math.abs(n))}`;
 }
 
+/** A price inside a sentence: "₹1,291", "US$3,974", or plain points when no currency is given. */
+export function fmtPrice(n: number | undefined | null, currency?: string): string {
+  if (!isNum(n)) return "n/a";
+  const unit = currency === "INR" ? "₹" : currency === "USD" ? "US$" : currency ? `${currency} ` : "";
+  return `${n < 0 ? MINUS : ""}${unit}${nf(Math.abs(n) < 100 ? 2 : 0).format(Math.abs(n))}`;
+}
+
 /** Rupees in the units people say aloud: "₹18.24 lakh cr", "₹4,120 cr", "₹3.5 lakh". */
 export function fmtInrCompact(n: number | undefined | null): string {
   if (!isNum(n)) return "n/a";

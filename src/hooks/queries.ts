@@ -32,8 +32,9 @@ interface Envelope<T> {
 }
 
 export async function get<T>(url: string): Promise<T> {
-  const res = await axios.get<Envelope<T>>(url);
-  if (!res.data.ok) throw new Error(res.data.error ?? "Request failed");
+  // A failed answer says why in its body, so the body is read whatever the status is.
+  const res = await axios.get<Envelope<T>>(url, { validateStatus: () => true });
+  if (!res.data?.ok) throw new Error(res.data?.error ?? "Request failed");
   return res.data.data;
 }
 

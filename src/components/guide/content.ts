@@ -11,7 +11,7 @@ export const PAGES: Array<{ href: string; name: string; text: string }> = [
   {
     href: "/markets",
     name: "Markets",
-    text: "Every NSE index, each of which opens to show its companies, with the day's movers, sectors, and bulk and block deals.",
+    text: "Every NSE index, with the day's movers, sectors, and bulk and block deals. The Nifty 50, the Next 50 and the sector indices open to show their companies.",
   },
   {
     href: "/rotation",
@@ -21,7 +21,7 @@ export const PAGES: Array<{ href: string; name: string; text: string }> = [
   {
     href: "/screener",
     name: "Screener",
-    text: "About 130 stocks to filter and rank on value, quality, growth and momentum. Start from a ready made screen or set your own limits.",
+    text: "About 200 stocks to filter and rank on value, quality, growth and momentum. Start from a ready made screen or set your own limits.",
   },
   {
     href: "/compare",
@@ -98,10 +98,10 @@ export const STOCK_PAGE: Line[] = [
     "Pick a range and candles or a line. From 1M to 1Y you can also draw the next 30 sessions as a high, a middle and a low. Under it are the averages, the shape of the chart, signals and what the AI models said.",
   ],
   ["Analysts", "What brokers recommend, their average target, and whether they are raising or cutting earnings estimates."],
-  ["Key numbers", "P/E, P/B, margins, debt, dividend and other figures."],
+  ["Key numbers", "Market value, P/E, P/B, earnings per share, dividend, beta and who holds the shares."],
   [
     "Financials",
-    "Several years of revenue, profit, margins, return on capital and cash. Infosys and HCL Technologies report in US dollars, so their accounts are shown in dollars.",
+    "Several years of revenue, profit, margins, return on capital and cash, with the last twelve months beside them. Infosys reports in US dollars, so its accounts are shown in dollars.",
   ],
   ["Peers", "The largest companies in the same sector, with the sector median."],
   ["Promoters", "How much the founders or controlling group own, quarter by quarter."],
@@ -161,7 +161,7 @@ export const WORDS: Array<[group: string, words: Line[]]> = [
         "ROCE",
         "Return on capital employed: operating profit ÷ (total assets − current liabilities). It counts money from lenders as well as owners. Above 15% is strong.",
       ],
-      ["PEG", "P/E ÷ earnings growth in %. Below 1 suggests growth is cheap for the price paid."],
+      ["PEG", "P/E ÷ profit growth in %, here that of the latest quarter. Below 1 suggests growth is cheap for the price paid."],
       [
         "Free cash flow",
         "Operating cash flow − spending on plants, machines and technology. Divided by net profit, it shows how much profit turned into cash.",
@@ -228,7 +228,7 @@ export const WORDS: Array<[group: string, words: Line[]]> = [
       ["Score", "0 to 100, from seven parts. Constructive, Balanced or Cautious is only a name for the number."],
       ["Part", "One thing being scored, such as growth. Press it on a stock page to see the facts behind it."],
       ["News sentiment", "An AI reading of recent headlines that gives more weight to results, orders and rulings than to routine news."],
-      ["High, middle and low", "The range for the next 30 sessions. It shows what could happen. It is not a forecast or a target."],
+      ["High, middle and low", "The range for the next 30 sessions. It shows what could happen, and the price can end above or below it. It is not a forecast or a target."],
       ["Estimate revisions", "How many analysts raised or cut their earnings estimate in the last 30 days. Equal numbers count as neutral."],
       ["Shape of the chart", "Triangles, wedges, channels, double tops and bottoms found by rule, with the price that would confirm or end each one."],
       ["Move after results", "The change from the last close before results to the first close after, for up to eight past results."],
@@ -248,14 +248,14 @@ export const WORDS: Array<[group: string, words: Line[]]> = [
 ];
 
 export const sources = (iposReviewed: string): Array<[what: string, source: string, every: string, note: string]> => [
-  ["Indices", "NSE, then Yahoo Finance", "30 seconds", "Yahoo covers eight indices and no India VIX."],
+  ["Indices", "NSE, then Yahoo Finance", "30 seconds", "Yahoo has about 30 of the indices, without their P/E and P/B."],
   ["Is the market open?", "NSE, then worked out from trading hours", "60 seconds", "Shown at the top right."],
   ["Gainers and losers", "NSE, then Yahoo Finance", "60 seconds", "From the Nifty 50."],
   ["Strongest trends", "Yahoo Finance daily prices", "30 minutes", "The Nifty 50 ranked by price trend alone."],
   ["World markets", "Yahoo Finance", "2 minutes", "Live to 15 minutes late, depending on the market."],
   ["Foreign and domestic funds", "NSE", "2 minutes", "Published after each trading day. First figures can be revised."],
   ["Stock prices and charts", "Yahoo Finance", "30 to 60 seconds", "Can be up to 15 minutes late."],
-  ["Key numbers", "Yahoo Finance", "6 hours", "From the latest published accounts."],
+  ["Key numbers", "Yahoo Finance", "6 hours", "Worked out from the statements when Yahoo limits its summary."],
   ["Financials", "Yahoo Finance", "24 hours", "The last four to five fiscal years."],
   ["Analyst estimates", "Yahoo Finance", "6 hours", "This year and next, with revisions over 30 days."],
   ["Score", "Worked out here", "10 minutes", "From company figures, prices, estimates and news."],
@@ -264,8 +264,8 @@ export const sources = (iposReviewed: string): Array<[what: string, source: stri
   ["Screener and sector medians", "Yahoo Finance, scored here", "30 minutes", "Company figures inside it can be up to 6 hours old."],
   ["Sector rotation", "Yahoo Finance daily prices", "15 minutes", "Six months for twelve sector indices."],
   ["News", "Google News and ET Markets", "5 minutes", "Repeated stories and price listing pages are removed. Stories older than 45 days are left out when there are enough newer ones."],
-  ["Result dates", "Yahoo Finance and NSE", "12 hours", "Dates can move until the company confirms them."],
-  ["Summary of results", "AI model, from headlines and figures", "30 minutes", "Uses a free model."],
+  ["Result dates", "NSE, then Yahoo Finance", "6 hours", "The NSE has the announced dates. Yahoo's are estimates."],
+  ["Summary of results", "AI model, from headlines", "30 minutes", "Uses a free model."],
   ["Moves after results", "NSE dates, Yahoo Finance prices", "12 hours", "Up to eight past results."],
   ["Bulk and block deals", "NSE", "5 minutes", "With the client's name, side and value."],
   ["Shareholding", "NSE filings", "12 hours", "Quarterly. Pledged shares are not in this feed."],

@@ -40,7 +40,7 @@ export const CONCEPTS = {
       term: "Source fallback",
       what: "When the primary source for a number fails, the server tries the next source instead of leaving the page empty.",
       why: "Free sources are unreliable. A second source keeps the pages usable when one of them blocks or is slow.",
-      watch: "A fallback source can be slower or slightly different, for example index data from Yahoo instead of the NSE. Yahoo covers only eight of the indices and has no India VIX.",
+      watch: "A fallback source can be slower or slightly different, for example index data from Yahoo instead of the NSE. Yahoo has about 30 of the indices, and no P/E or P/B for any of them.",
     },
   ],
 
@@ -151,7 +151,7 @@ export const CONCEPTS = {
     },
     {
       term: "PEG ratio",
-      what: "P/E divided by the earnings growth rate in percent.",
+      what: "P/E divided by the earnings growth rate in percent. Here that is the profit growth of the latest quarter against the same quarter a year before.",
       why: "Adjusts valuation for growth. A P/E of 40 can be reasonable for a company growing earnings 40% a year.",
       read: "Below 1 suggests growth is cheap; above about 2.5 suggests you are paying heavily for it.",
       watch: "Only meaningful when growth is positive and likely to last.",
@@ -297,8 +297,8 @@ export const CONCEPTS = {
     },
     {
       term: "Screening universe",
-      what: "About 130 widely traded companies, taken from lists of the Nifty 50, the Nifty Next 50 and the sector indices kept in the app.",
-      watch: "Smaller companies outside these lists are not covered, and the lists are updated by hand.",
+      what: "About 200 widely traded companies: the members of the Nifty 50, the Nifty Next 50 and the sector indices, and a few more. The lists are the ones the NSE published on 24 December 2026.",
+      watch: "Smaller companies outside these lists are not covered. The NSE changes its indices at the end of March and September, and the lists here are updated by hand.",
     },
   ],
 
@@ -356,11 +356,11 @@ export const CONCEPTS = {
     },
     {
       term: "Indian fiscal year",
-      what: "Indian companies report on an April to March year. FY26 runs from April 2025 to March 2026.",
+      what: "Most Indian companies report on an April to March year. FY26 runs from April 2025 to March 2026. A few end their year in another month, such as ABB India in December and Siemens in September.",
     },
     {
       term: "Reporting currency",
-      what: "The currency a company publishes its accounts in. Most use rupees. Infosys and HCL Technologies report in US dollars, and their statements are shown in dollars.",
+      what: "The currency a company publishes its accounts in. Most use rupees. Infosys reports in US dollars, so its figures are shown in dollars. For HCL Technologies the feed has the yearly table in rupees and the last twelve months in dollars.",
       why: "Growth rates and margins can be compared across currencies. Amounts cannot.",
     },
   ],
@@ -437,11 +437,11 @@ export const CONCEPTS = {
       term: "Double top and double bottom",
       what: "Two peaks (or two troughs) at about the same level, separated by a dip (or a bounce).",
       why: "A classic reversal pattern: failing twice at the same level suggests the trend is exhausted.",
-      read: "The neckline is the low between two tops, or the high between two bottoms. A close beyond it confirms the shape.",
+      read: "The neckline is the low between two tops, or the high between two bottoms. A close beyond it confirms the shape. A dip or bounce of under 3% is too small to count here.",
     },
     {
       term: "Breakout and measured move",
-      what: "A breakout is a decisive close beyond a pattern's boundary. The measured move projects the pattern's height from the breakout to estimate a target.",
+      what: "A breakout is a decisive close beyond a pattern's boundary. The measured move projects the pattern's height from the level that broke to estimate a target.",
       watch: "False breakouts are common. Shapes describe what is more likely, not what will happen, and targets are rough guides.",
     },
   ],
@@ -516,7 +516,8 @@ export const CONCEPTS = {
     {
       term: "Stop loss and risk to reward",
       what: "A stop is the price that proves a trade wrong. Risk to reward compares the distance to the target with the distance to the stop.",
-      why: "It fixes the possible loss before entering. A ratio below 1 to 1 means risking more than the expected gain.",
+      why: "It sets in advance the loss you are ready to take. A ratio below 1 to 1 means risking more than the expected gain.",
+      watch: "In a fast market you can get out at a worse price than the stop, so the real loss can be larger.",
     },
   ],
 
@@ -580,7 +581,7 @@ export const CONCEPTS = {
     {
       term: "India VIX",
       what: "The market's expected volatility over the next 30 days, derived from Nifty option prices and quoted as an annualised percentage.",
-      read: "Below about 15 is calm and above 20 is fearful. Divide by √252 for the implied one-day move: a VIX of 15 implies about 0.95% a day.",
+      read: "Below about 15 is calm and above 20 is fearful. Divide by √252 for the implied one-day move: a VIX of 15 implies about 0.94% a day.",
     },
     {
       term: "FII and DII flows",
@@ -791,10 +792,10 @@ export const EXAMPLES = {
     {
       title: "a descending triangle",
       rows: [
-        ["Starting point", "Flat support at ₹1,300, height ₹211, price ₹1,293"],
+        ["Starting point", "Flat support at ₹1,300, height ₹211, price ₹1,310"],
         ["Trigger", "A daily close below the support line", "₹1,300"],
         ["Target", "1,300 − 211", "₹1,089"],
-        ["Distance", "(1,089 ÷ 1,293 − 1) × 100", "−15.8%"],
+        ["Distance", "(1,089 ÷ 1,310 − 1) × 100", "−16.9%"],
       ],
     },
   ],

@@ -26,6 +26,13 @@ const unitOf = (currency = "INR") =>
     : { name: `${currency === "USD" ? "US$" : currency} million`, size: 1e6 };
 const amount = (n: number | undefined, size: number) => fmt(n == null ? undefined : n / size, 0);
 
+const MONTHS = "January February March April May June July August September October November December".split(" ");
+/** "year ending in March", or both months when the company has moved its year. */
+function yearEnd(d: FinancialsData | undefined): string {
+  const months = [...new Set((d?.years ?? []).map((y) => MONTHS[Number(y.date.slice(5, 7)) - 1]))];
+  return months.length ? `, ${months.length > 1 ? "years" : "year"} ending in ${months.join(" and ")}` : "";
+}
+
 const QUARTERS = ["Jan to Mar", "Apr to Jun", "Jul to Sep", "Oct to Dec"];
 const quarterName = (date: string) => `${QUARTERS[Math.floor((Number(date.slice(5, 7)) - 1) / 3)]} ${date.slice(0, 4)}`;
 const daysBetween = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 86_400_000;
@@ -59,15 +66,10 @@ function readout(d: FinancialsData): string {
         ? `In the latest year each ₹100 of capital employed earned ₹${fmt(d.latestRoce, 1)} before interest and tax.`
         : "In the latest year the business lost money on the capital it employs."
     );
-  if (d.latestFcf != null && d.latestCashConversion != null)
-    out.push(
-      d.latestFcf > 0 && d.latestCashConversion > 0
-        ? `${fmt(d.latestCashConversion, 0)}% of net profit became free cash.`
-        : d.latestFcf <= 0
-          ? "It spent more cash than it brought in."
-          : ""
-    );
-  return out.filter(Boolean).join(" ");
+  if (d.latestFcf != null && d.latestFcf <= 0) out.push("It spent more cash than it brought in.");
+  else if (d.latestCashConversion != null) out.push(`${fmt(d.latestCashConversion, 0)}% of net profit became free cash.`);
+  else if (d.latestFcf != null) out.push("It made a loss, yet brought in more cash than it spent.");
+  return out.join(" ");
 }
 
 export function Financials({ symbol }: { symbol: string }) {
@@ -91,7 +93,10 @@ export function Financials({ symbol }: { symbol: string }) {
       <div className="c8">
         <div className="hd">
           <h2>Financials</h2>
-          <span className="cap">{unit.name}, year ending in March</span>
+          <span className="cap">
+            {unit.name}
+            {yearEnd(data)}
+          </span>
         </div>
         {isLoading ? (
           <SkeletonRows rows={8} height={44} />
@@ -104,7 +109,7 @@ export function Financials({ symbol }: { symbol: string }) {
               <table className="t keep dense">
                 <thead>
                   <tr>
-                    <th scope="col" className="sticky left-0 z-[1] bg-background">
+                    <th scope="col" className="max-[820px]:sticky max-[820px]:left-0 max-[820px]:z-[1] max-[820px]:bg-background">
                       <span className="sr-only">Figure</span>
                     </th>
                     {years.map((y) => (
@@ -117,7 +122,7 @@ export function Financials({ symbol }: { symbol: string }) {
                 <tbody>
                   {ROWS.filter((r) => years.some((y) => y[r.key] != null)).map((r) => (
                     <tr key={r.key}>
-                      <th scope="row" className="tl sticky left-0 z-[1] bg-background max-[820px]:w-[124px] max-[820px]:min-w-[124px] max-[820px]:whitespace-normal">
+                      <th scope="row" className="tl max-[820px]:sticky max-[820px]:left-0 max-[820px]:z-[1] max-[820px]:w-[124px] max-[820px]:min-w-[124px] max-[820px]:bg-background max-[820px]:whitespace-normal">
                         {r.label}
                       </th>
                       {years.map((y) => {

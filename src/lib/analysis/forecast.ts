@@ -1,14 +1,14 @@
 import { getAiAnalysis } from "@/lib/analysis/ai";
 import { detectShape, type ChartShape } from "@/lib/analysis/patterns";
 import { computeIndicators } from "@/lib/analysis/technical";
+import { isIndex } from "@/lib/data/index-symbols";
 import { getChart } from "@/lib/market";
 import type { EnsembleModelView } from "@/lib/analysis/llm";
 
 /**
  * Forward projection for daily charts, expressed as concrete base / bull / bear
  * target prices over a chosen horizon. The path is driven by the dual-model AI
- * ensemble (averaged) and bounded by the detected chart pattern; a plain
- * sentence explains it. Orientation, not a guarantee.
+ * ensemble (averaged). Orientation, not a guarantee.
  */
 
 export interface DetectedPattern {
@@ -35,12 +35,10 @@ export interface ForecastResult {
   baseTarget: number;
   bullTarget: number;
   bearTarget: number;
-  confidence: number;
   modelViews: EnsembleModelView[];
   shape: ChartShape | null;
   patterns: DetectedPattern[];
   projection: ProjectionPoint[];
-  summary: string;
   sentimentScore: number;
   generatedAt: number;
 }
@@ -64,7 +62,7 @@ export async function buildForecast(symbol: string, horizonDays: number): Promis
   const t = computeIndicators(candles);
   if (!t || candles.length < 60) throw new Error("Insufficient history for projection");
 
-  const shape = detectShape(candles);
+  const shape = detectShape(candles, isIndex(symbol) ? undefined : chart.currency);
   const ai = await getAiAnalysis(symbol).catch(() => null);
 
   // Scale the AI's ~45-session view to the requested horizon; fall back to a
@@ -73,7 +71,6 @@ export async function buildForecast(symbol: string, horizonDays: number): Promis
   let bullPct: number;
   let bearPct: number;
   let source: ForecastResult["source"] = "none";
-  let confidence = 0;
 
   if (ai && ai.source !== "none") {
     const f = horizonDays / ai.horizonSessions;
@@ -81,7 +78,6 @@ export async function buildForecast(symbol: string, horizonDays: number): Promis
     bullPct = ai.bullReturnPct * f;
     bearPct = ai.bearReturnPct * f;
     source = ai.source;
-    confidence = ai.confidence;
   } else {
     const mom =
       0.5 * ((t.return3M ?? 0) / 63) + 0.3 * ((t.return1M ?? 0) / 21) + 0.2 * ((t.return6M ?? 0) / 126);
@@ -118,15 +114,6 @@ export async function buildForecast(symbol: string, horizonDays: number): Promis
   const sentimentScore = ai?.sentiment ?? 0;
   const patterns = indicatorPatterns(t, sentimentScore);
 
-  const rs = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
-  const engine =
-    source === "none"
-      ? "recent momentum and volatility"
-      : `${(ai?.models.length ?? 1) > 1 ? "two AI models" : "one AI model"} and the shape of the chart`;
-  const summary =
-    `Over the next ${horizonDays} sessions the range runs from ${rs(bearTarget)} to ${rs(bullTarget)}, ` +
-    `with a middle path to ${rs(baseTarget)}. It is worked out from ${engine}.`;
-
   return {
     symbol,
     horizonDays,
@@ -138,12 +125,10 @@ export async function buildForecast(symbol: string, horizonDays: number): Promis
     baseTarget,
     bullTarget,
     bearTarget,
-    confidence,
     modelViews: ai?.models ?? [],
     shape,
     patterns,
     projection,
-    summary,
     sentimentScore: round2(sentimentScore),
     generatedAt: Date.now(),
   };
@@ -165,8 +150,8 @@ function indicatorPatterns(
     });
   }
   if (t.rsi14 !== undefined) {
-    if (t.rsi14 > 70) p.push({ name: "Bought heavily", signal: "bearish", detail: `RSI is ${t.rsi14.toFixed(0)}. Above 70 a pullback is more likely.` });
-    else if (t.rsi14 < 30) p.push({ name: "Sold heavily", signal: "bullish", detail: `RSI is ${t.rsi14.toFixed(0)}. Below 30 a bounce is more likely.` });
+    if (t.rsi14 > 70) p.push({ name: "Bought heavily", signal: "neutral", detail: `RSI is ${t.rsi14.toFixed(0)}. Above 70 the rise has been fast. It can pause, or go on.` });
+    else if (t.rsi14 < 30) p.push({ name: "Sold heavily", signal: "neutral", detail: `RSI is ${t.rsi14.toFixed(0)}. Below 30 the fall has been fast. It can turn, or go on.` });
   }
   if (t.macdHistogram !== undefined)
     p.push({

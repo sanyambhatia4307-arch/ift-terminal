@@ -1,5 +1,6 @@
 import { cached, firstOf } from "@/lib/cache";
-import { INDEX_YAHOO } from "@/lib/data/index-symbols";
+import { INDEX_YAHOO, isIndex } from "@/lib/data/index-symbols";
+import { findKnown } from "@/lib/data/known";
 import { NIFTY50 } from "@/lib/data/nifty50";
 import { mapPool } from "@/lib/pool";
 import { aggregatedNews } from "@/lib/sources/news";
@@ -11,7 +12,9 @@ import {
   nseOptionChain,
   nseShareholding,
 } from "@/lib/sources/nse";
+import { figuresFromStatements } from "@/lib/sources/statements";
 import {
+  dayOf,
   yahooChart,
   yahooEstimates,
   yahooFinancials,
@@ -116,13 +119,15 @@ export function getMarketStatus(): Promise<MarketStatusInfo> {
     firstOf([
       nseMarketStatus,
       async () => {
-        // Fallback: infer from NSE trading hours (Mon to Fri 09:15 to 15:30 IST).
+        // Fallback: the clock (Mon to Fri 09:15 to 15:30 IST), and a trade today, which a holiday does not have.
+        const nifty = await getQuote("NIFTY 50").catch(() => null);
+        const traded = !nifty?.asOf || dayOf(nifty.asOf) === dayOf(Date.now() / 1000);
         const ist = new Date(
           new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
         );
         const mins = ist.getHours() * 60 + ist.getMinutes();
         const isWeekday = ist.getDay() >= 1 && ist.getDay() <= 5;
-        const isOpen = isWeekday && mins >= 555 && mins <= 930;
+        const isOpen = isWeekday && mins >= 555 && mins <= 930 && traded;
         return {
           market: "Capital Market",
           status: isOpen ? "Open" : "Closed",
@@ -180,15 +185,17 @@ export function getMovers(): Promise<MoversResult> {
 
 const HISTORY_DAYS: Record<string, number> = { "1mo": 31, "3mo": 92, "6mo": 184, "1y": 366 };
 
-/** The calendar day in India, as a count of days. */
-const dayOf = (time: number) => Math.floor((time + 19_800) / 86_400);
+/** Daily levels from the exchange, which files them under the full name of the index. */
+async function fromExchange(index: string, days: number): Promise<Candle[]> {
+  const name = (await getIndices().catch(() => null))?.all.find((i) => i.symbol === index)?.name ?? index;
+  return nseIndexHistory(name, days).catch(() => []);
+}
 
 /** The last two weeks from the exchange. A slow or failed call counts as nothing to add, for an hour. */
 function recentDays(index: string): Promise<Candle[]> {
   return cached(`recent-days:${index}`, 60 * 60 * 1000, async () => {
-    const name = (await getIndices().catch(() => null))?.all.find((i) => i.symbol === index)?.name ?? index;
     return Promise.race([
-      nseIndexHistory(name, 18).catch(() => []),
+      fromExchange(index, 18),
       new Promise<Candle[]>((done) => setTimeout(() => done([]), 5_000)),
     ]);
   });
@@ -219,30 +226,61 @@ export function getChart(
     if (interval !== "1d" || !days || !/^(NIFTY |INDIA VIX$)/.test(symbol)) return chart;
     if (chart.candles.length >= 10) return { ...chart, candles: await fillMissingDays(symbol, chart.candles) };
     // Yahoo keeps no history for this index (Nifty Media, at the time of writing), so the exchange fills it in.
-    const past = await nseIndexHistory(symbol, days).catch(() => []);
+    const past = await fromExchange(symbol, days);
     const end = past[past.length - 1]?.time ?? 0;
     return { ...chart, candles: [...past, ...chart.candles.filter((c) => c.time - end > 43_200)] };
   });
 }
 
+/** Yahoo's 52 week range of an index leaves days out. The exchange has the right one for its own indices. */
+async function withRange(quotes: StockQuote[]): Promise<StockQuote[]> {
+  if (!quotes.some((q) => isIndex(q.symbol))) return quotes;
+  const all = (await getIndices().catch(() => null))?.all ?? [];
+  return quotes.map((q) => {
+    const yahoo = INDEX_YAHOO[q.symbol];
+    const own = yahoo ? all.find((i) => INDEX_YAHOO[i.symbol] === yahoo) : undefined;
+    return own?.yearHigh && own.yearLow ? { ...q, yearHigh: own.yearHigh, yearLow: own.yearLow } : q;
+  });
+}
+
 export function getQuote(symbol: string): Promise<StockQuote> {
-  return cached(`quote:${symbol}`, 20_000, () => yahooQuoteLite(symbol));
+  return cached(`quote:${symbol}`, 20_000, async () => (await withRange([await yahooQuoteLite(symbol)]))[0]);
 }
 
 export function getQuotes(symbols: string[]): Promise<StockQuote[]> {
   const key = `quotes:${[...symbols].sort().join(",")}`;
-  return cached(key, 30_000, () => yahooQuotes(symbols));
+  return cached(key, 30_000, async () => withRange(await yahooQuotes(symbols)));
 }
 
+const SIX_HOURS = 6 * 60 * 60 * 1000;
+const lastFull = new Map<string, FundamentalsData>();
+
+/**
+ * Yahoo's own summary first. When it refuses, the last one we had, and without
+ * that the same figures worked out from the statements, tried again after 20 minutes.
+ */
 export function getFundamentals(symbol: string): Promise<FundamentalsData> {
-  return cached(`fundamentals:${symbol}`, 6 * 60 * 60 * 1000, () =>
-    yahooFundamentals(symbol)
+  return cached(
+    `fundamentals:v3:${symbol}`,
+    (f) => (f.partial ? 20 * 60 * 1000 : SIX_HOURS),
+    async () => {
+      try {
+        const full = await yahooFundamentals(symbol);
+        lastFull.set(symbol, full);
+        return full;
+      } catch (err) {
+        const known = lastFull.get(symbol) ?? (await figuresFromStatements(symbol).catch(() => null));
+        if (!known) throw err;
+        return { ...known, partial: true };
+      }
+    }
   );
 }
 
 /** Market value per symbol, in rupees. The quote feed does not carry it. */
 export function getMarketCaps(symbols: string[]): Promise<Record<string, number>> {
-  return cached(`caps:${[...symbols].sort().join(",")}`, 6 * 60 * 60 * 1000, async () => {
+  const enough = (caps: Record<string, number>) => Object.keys(caps).length > symbols.length * 0.9;
+  return cached(`caps:v3:${[...symbols].sort().join(",")}`, (c) => (enough(c) ? SIX_HOURS : 5 * 60 * 1000), async () => {
     const caps = await mapPool(symbols, 8, (s) =>
       getFundamentals(s)
         .then((f) => f.marketCap)
@@ -253,13 +291,12 @@ export function getMarketCaps(symbols: string[]): Promise<Record<string, number>
 }
 
 export function getFinancials(symbol: string): Promise<FinancialsData> {
-  return cached(`financials:v2:${symbol}`, 24 * 60 * 60 * 1000, () =>
-    yahooFinancials(symbol)
-  );
+  // The quarters come with a call of their own, so without them the rest is kept for a short time only.
+  return cached(`financials:v2:${symbol}`, (f) => (f.quarters.length ? 24 * 60 : 30) * 60 * 1000, () => yahooFinancials(symbol));
 }
 
 export function getEstimates(symbol: string): Promise<EstimatesData> {
-  return cached(`estimates:${symbol}`, 6 * 60 * 60 * 1000, () =>
+  return cached(`estimates:${symbol}`, SIX_HOURS, () =>
     yahooEstimates(symbol)
   );
 }
@@ -275,11 +312,21 @@ export function getShareholding(symbol: string): Promise<ShareholdingData> {
 }
 
 export function getNews(query?: string): Promise<NewsItem[]> {
-  return cached(`news:v2:${query ?? "_market"}`, 5 * 60 * 1000, () =>
+  return cached(`news:v3:${query ?? "_market"}`, 5 * 60 * 1000, () =>
     aggregatedNews(query)
   );
 }
 
 export function searchSymbols(q: string): Promise<SearchResult[]> {
-  return cached(`search:${q.toLowerCase()}`, 10 * 60 * 1000, () => yahooSearch(q));
+  const asked = q.toLowerCase();
+  return cached(`search:v2:${asked}`, 10 * 60 * 1000, async () => {
+    const own = findKnown(asked);
+    // Yahoo reads a short text as a foreign ticker ("lt" gives Lithuanian names), so our own companies lead.
+    const more = await yahooSearch(q).catch((err) => {
+      if (own.length) return [];
+      throw err;
+    });
+    const seen = new Set(own.map((r) => r.symbol));
+    return [...own, ...more.filter((r) => !seen.has(r.symbol))].slice(0, 12);
+  });
 }

@@ -41,7 +41,7 @@ function Gauge({ last, target, low, high }: { last: number; target: number; low:
 }
 
 export function Analysts({ symbol }: { symbol: string }) {
-  const { data: f, isLoading } = useFundamentals(symbol);
+  const { data: f, isLoading, isError } = useFundamentals(symbol);
   const { data: q } = useQuote(symbol);
   const { data: e } = useEstimates(symbol);
   const call = f?.recommendationKey ? RATINGS[f.recommendationKey] : undefined;
@@ -50,6 +50,7 @@ export function Analysts({ symbol }: { symbol: string }) {
   const gap = target && last ? (target / last - 1) * 100 : undefined;
   const periods = [e?.current, e?.next].filter((p): p is EstimatePeriod => p?.eps != null);
   const n = f?.numberOfAnalysts;
+  const who = n ? `${n} ${n === 1 ? "analyst" : "analysts"}` : "analysts";
 
   return (
     <Section title="Analysts" id="analysts" className="c7 stop">
@@ -59,14 +60,18 @@ export function Analysts({ symbol }: { symbol: string }) {
           <Skeleton className="mt-6 h-24 w-full" />
         </>
       ) : !call && !target && !periods.length ? (
-        <p className="hint">No analyst in our feed covers this company.</p>
+        <p className="hint">
+          {isError || f?.partial
+            ? "The feed is not giving analyst figures right now. They usually come back within the hour."
+            : "No analyst in our feed covers this company."}
+        </p>
       ) : (
         <>
           {call && <p className="call">{call}</p>}
           <p className="hint">
-            {call ? `The average view of ${n ? `${n} analysts` : "analysts"}. ` : ""}
+            {call ? `${n === 1 ? "The" : "The average"} view of ${who}. ` : ""}
             {gap !== undefined &&
-              `Their average target is ${fmt(Math.abs(gap), 1)}% ${gap >= 0 ? "above" : "below"} today's price.`}
+              `${call ? (n === 1 ? "The target" : "Their average target") : `${n === 1 ? "The" : "The average"} target of ${who}`} is ${fmt(Math.abs(gap), 1)}% ${gap >= 0 ? "above" : "below"} today's price.`}
           </p>
           {target && last && q?.yearLow !== undefined && q.yearHigh !== undefined && (
             <Gauge last={last} target={target} low={q.yearLow} high={q.yearHigh} />

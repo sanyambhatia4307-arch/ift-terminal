@@ -11,7 +11,7 @@ import type { TechnicalIndicators } from "@/lib/analysis/technical";
  *              narrative, guarded by LLM_PAID_DAILY_TOKENS. When the daily
  *              budget is exhausted the call silently downgrades to FREE.
  *
- * Fallback chain per call: OpenRouter → DeepSeek direct → Anthropic → null
+ * Fallback chain per call: OpenRouter, DeepSeek direct, Anthropic, null
  * (deterministic non-LLM output). All providers are optional.
  */
 
@@ -336,7 +336,7 @@ export interface EnsembleModelView {
   baseReturnPct: number; // expected % move over the horizon (base case)
   bullReturnPct: number;
   bearReturnPct: number;
-  confidence: number; // 0..1
+  confidence?: number; // 0..1, only when the model gives one
   note: string;
 }
 
@@ -377,7 +377,7 @@ function parseModelView(model: string, text: string | null): EnsembleModelView |
       baseReturnPct: num("base_return_pct"),
       bullReturnPct: num("bull_return_pct"),
       bearReturnPct: num("bear_return_pct"),
-      confidence: Math.max(0, Math.min(1, num("confidence", 0.4))),
+      ...(typeof o.confidence === "number" && o.confidence > 0 && o.confidence <= 1 ? { confidence: o.confidence } : {}),
       note,
     };
   } catch {
@@ -393,7 +393,6 @@ export interface EnsembleResult {
   baseReturnPct: number;
   bullReturnPct: number;
   bearReturnPct: number;
-  confidence: number;
 }
 
 function average(views: EnsembleModelView[]): Omit<EnsembleResult, "source" | "models"> {
@@ -405,7 +404,6 @@ function average(views: EnsembleModelView[]): Omit<EnsembleResult, "source" | "m
     baseReturnPct: m((v) => v.baseReturnPct),
     bullReturnPct: Math.max(...views.map((v) => v.bullReturnPct)),
     bearReturnPct: Math.min(...views.map((v) => v.bearReturnPct)),
-    confidence: m((v) => v.confidence),
   };
 }
 
@@ -446,7 +444,6 @@ export async function runEnsemble(input: EnsembleInput): Promise<EnsembleResult>
     baseReturnPct: 0,
     bullReturnPct: 0,
     bearReturnPct: 0,
-    confidence: 0,
   };
 }
 

@@ -3,6 +3,8 @@ import type { EnsembleModelView } from "@/lib/analysis/llm";
 import { getCompany } from "@/lib/analysis/risk";
 import { computeIndicators, type TechnicalIndicators } from "@/lib/analysis/technical";
 import { scoreNewsSentiment, type SentimentResult } from "@/lib/analysis/sentiment";
+import { isIndex } from "@/lib/data/index-symbols";
+import { fmtPrice } from "@/lib/format";
 import { getChart, getEstimates, getFinancials, getNews } from "@/lib/market";
 import { getSectorMedians, type SectorMedians } from "@/lib/screener";
 import type { EstimatesData, FinancialsData, FundamentalsData, NewsItem } from "@/types/market";
@@ -64,6 +66,7 @@ const clamp100 = (n: number) => Math.round(Math.max(0, Math.min(100, n)));
 const pct = (v: number) => `${(v * 100).toFixed(1).replace("-", "\u2212")}%`;
 const abs1 = (v: number) => Math.abs(v).toFixed(1);
 /** "Revenue has grown 8.2% a year over 3 years" */
+const LATEST = "in the latest quarter, against a year before";
 const grew = (what: string, g: number, span: string) => `${what} has ${g >= 0 ? "grown" : "fallen"} ${abs1(g)}% ${span}`;
 
 interface PillarBuild {
@@ -80,13 +83,13 @@ function pillar(b: PillarBuild): { score: number; available: boolean } {
   };
 }
 
-/** How each consensus reads in "28 analysts rate it ... on average". */
-const RATING: Record<string, string> = {
-  strong_buy: "a strong buy",
-  buy: "a buy",
-  hold: "a hold",
-  underperform: "below the market",
-  sell: "a sell",
+/** How each rating reads in "28 analysts rate it ... on average". Yahoo also sends "none", which is no rating. */
+const RATING: Record<string, { words: string; score: number }> = {
+  strong_buy: { words: "a strong buy", score: 90 },
+  buy: { words: "a buy", score: 74 },
+  hold: { words: "a hold", score: 50 },
+  underperform: { words: "below the market", score: 30 },
+  sell: { words: "a sell", score: 15 },
 };
 
 /** Lower-cases a sentence start, but leaves "RSI" and "P/E" alone. */
@@ -124,7 +127,7 @@ function valuationPillar(
     const peg = f.trailingPE / (f.earningsGrowth * 100);
     const s = peg < 1 ? 86 : peg < 1.5 ? 68 : peg < 2.5 ? 50 : 32;
     b.scores.push(s);
-    (s >= 55 ? b.drivers : b.cautions).push(`P/E is ${peg.toFixed(2)} times the earnings growth rate`);
+    (s >= 55 ? b.drivers : b.cautions).push(`P/E is ${peg.toFixed(2)} times the profit growth of the latest quarter`);
   }
 
   if (f?.priceToBook != null && f.priceToBook > 0) {
@@ -158,29 +161,28 @@ function growthPillar(f: FundamentalsData | null, fin?: FinancialsData | null): 
   const b: PillarBuild = { scores: [], drivers: [], cautions: [] };
 
   // Growth over several years says more than one noisy year.
-  if (fin?.revenueCagr != null && (fin.years?.length ?? 0) >= 3) {
+  if (fin?.revenueCagr != null && (fin.revenueSpan ?? 0) >= 2) {
     const g = fin.revenueCagr;
-    const n = (fin.years?.length ?? 1) - 1;
     const s = g > 18 ? 88 : g > 12 ? 74 : g > 7 ? 58 : g > 2 ? 44 : 26;
     b.scores.push(s);
-    (s >= 58 ? b.drivers : b.cautions).push(grew("Revenue", g, `a year over ${n} years`));
+    (s >= 58 ? b.drivers : b.cautions).push(grew("Revenue", g, `a year over ${fin.revenueSpan} years`));
   } else if (f?.revenueGrowth != null) {
     const g = f.revenueGrowth;
     const s = g > 0.18 ? 88 : g > 0.1 ? 72 : g > 0.04 ? 56 : g > 0 ? 44 : 22;
     b.scores.push(s);
-    (s >= 56 ? b.drivers : b.cautions).push(grew("Revenue", g * 100, "over the past year"));
+    (s >= 56 ? b.drivers : b.cautions).push(grew("Revenue", g * 100, LATEST));
   }
 
-  if (fin?.earningsCagr != null && (fin.years?.length ?? 0) >= 3) {
+  if (fin?.earningsCagr != null && (fin.earningsSpan ?? 0) >= 2) {
     const g = fin.earningsCagr;
     const s = g > 20 ? 88 : g > 12 ? 74 : g > 5 ? 58 : g > 0 ? 44 : 24;
     b.scores.push(s);
-    (s >= 58 ? b.drivers : b.cautions).push(grew("Profit", g, `a year over ${(fin.years?.length ?? 1) - 1} years`));
+    (s >= 58 ? b.drivers : b.cautions).push(grew("Profit", g, `a year over ${fin.earningsSpan} years`));
   } else if (f?.earningsGrowth != null) {
     const g = f.earningsGrowth;
     const s = g > 0.2 ? 88 : g > 0.1 ? 72 : g > 0 ? 54 : 24;
     b.scores.push(s);
-    (s >= 54 ? b.drivers : b.cautions).push(grew("Profit", g * 100, "over the past year"));
+    (s >= 54 ? b.drivers : b.cautions).push(grew("Profit", g * 100, LATEST));
   }
 
   // Consistency: steady growth scores above lumpy growth.
@@ -215,13 +217,15 @@ function qualityPillar(f: FundamentalsData | null, fin?: FinancialsData | null):
     b.scores.push(s);
     (s >= 58 ? b.drivers : b.cautions).push(`Return on capital employed is ${pct(r / 100)}`);
   }
-  if (fin?.latestCashConversion != null) {
+  // Cash going out counts against any company. The share of profit turned into cash needs a profit.
+  if (fin?.latestFcf != null && fin.latestFcf <= 0) {
+    b.scores.push(28);
+    b.cautions.push("Free cash flow was negative in the latest year");
+  } else if (fin?.latestCashConversion != null) {
     const c = fin.latestCashConversion;
-    const s = c > 80 ? 84 : c > 50 ? 66 : c > 0 ? 48 : 28;
+    const s = c > 80 ? 84 : c > 50 ? 66 : 48;
     b.scores.push(s);
-    (s >= 60 ? b.drivers : b.cautions).push(
-      c > 0 ? `${c.toFixed(0)}% of profit turned into free cash` : "Free cash flow was negative last year"
-    );
+    (s >= 60 ? b.drivers : b.cautions).push(`${c.toFixed(0)}% of profit turned into free cash`);
   }
   if (f?.returnOnEquity != null) {
     const roe = f.returnOnEquity;
@@ -307,12 +311,12 @@ function sentimentPillar(
 ): PillarScore {
   const b: PillarBuild = { scores: [], drivers: [], cautions: [] };
 
-  if (f?.recommendationKey) {
-    const map: Record<string, number> = { strong_buy: 90, buy: 74, hold: 50, underperform: 30, sell: 15 };
-    const sc = map[f.recommendationKey] ?? 50;
-    b.scores.push(sc);
-    (sc >= 60 ? b.drivers : b.cautions).push(
-      `${f.numberOfAnalysts ? `${f.numberOfAnalysts} analysts` : "Analysts"} rate it ${RATING[f.recommendationKey] ?? f.recommendationKey.replace(/_/g, " ")} on average`
+  const rating = f?.recommendationKey ? RATING[f.recommendationKey] : undefined;
+  if (f && rating) {
+    const n = f.numberOfAnalysts;
+    b.scores.push(rating.score);
+    (rating.score >= 60 ? b.drivers : b.cautions).push(
+      n === 1 ? `1 analyst rates it ${rating.words}` : `${n ? `${n} analysts` : "Analysts"} rate it ${rating.words} on average`
     );
   }
 
@@ -368,9 +372,9 @@ function riskPillar(t: TechnicalIndicators, f: FundamentalsData | null): PillarS
     (s >= 55 ? b.drivers : b.cautions).push(
       f.beta > 1.1
         ? `Beta is ${f.beta.toFixed(2)}, so it moves more than the market`
-        : f.beta < 0.5
-          ? `Beta is ${f.beta.toFixed(2)}, so it moves little with the market`
-          : `Beta is ${f.beta.toFixed(2)}, so it moves roughly with the market`
+        : f.beta < 0.9
+          ? `Beta is ${f.beta.toFixed(2)}, so it moves less than the market`
+          : `Beta is ${f.beta.toFixed(2)}, so it moves about as much as the market`
     );
   }
   if (f?.debtToEquity != null && f.debtToEquity > 180) {
@@ -441,15 +445,17 @@ export async function buildAnalysis(symbol: string): Promise<AnalysisResult> {
     overallScore >= 68 ? "Constructive" : overallScore >= 45 ? "Balanced" : "Cautious";
 
   const availableCount = usable.length;
+  // Under 200 days there is no long average, and the year's high and low are not a year's.
   const confidence: AnalysisResult["confidence"] =
-    availableCount >= 6 ? "high" : availableCount >= 4 ? "medium" : "low";
+    chart.candles.length < 200 ? "low" : availableCount >= 6 ? "high" : availableCount >= 4 ? "medium" : "low";
 
   // Cross-pillar rollups, ranked by pillar weight × distance from neutral.
   const rank = (p: PillarScore) => p.weight * Math.abs((p.key === "risk" ? 100 - p.score : p.score) - 50);
   const sorted = [...usable].sort((a, b) => rank(b) - rank(a));
   const drivers = sorted
     .filter((p) => (p.key === "risk" ? 100 - p.score : p.score) >= 58)
-    .flatMap((p) => p.drivers.length ? [p.drivers[0]] : [])
+    // The risk part lists what makes it risky as drivers, so what speaks for it is on the other side.
+    .flatMap((p) => (p.key === "risk" ? p.cautions : p.drivers).slice(0, 1))
     .slice(0, 4);
   const risks = [
     ...pillars.find((p) => p.key === "risk")!.drivers,
@@ -464,11 +470,11 @@ export async function buildAnalysis(symbol: string): Promise<AnalysisResult> {
 
   const aiNote = ai && ai.source !== "none" && ai.models.length > 0 ? ai.models[0].note : null;
 
-  const inr0 = (n: number | undefined) => (n === undefined ? "n/a" : `₹${Math.round(n).toLocaleString("en-IN")}`);
+  const say = (n: number | undefined) => fmtPrice(n, isIndex(symbol) ? undefined : chart.currency);
   const rulesNarrative = [
     drivers.length ? `In its favour: ${drivers.slice(0, 2).map(midSentence).join("; ")}.` : "",
     risks.length ? `Against it: ${risks.slice(0, 2).map(midSentence).join("; ")}.` : "",
-    `Support is near ${inr0(technicals.support)} and resistance near ${inr0(technicals.resistance)}.`,
+    `Support is near ${say(technicals.support)} and resistance near ${say(technicals.resistance)}.`,
   ]
     .filter(Boolean)
     .join(" ");
