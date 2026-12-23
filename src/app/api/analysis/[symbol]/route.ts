@@ -10,7 +10,7 @@ export function GET(
 ) {
   return handle(async () => {
     const symbol = decodeURIComponent((await params).symbol);
-    return cached(`analysis:${symbol}`, 10 * 60 * 1000, () =>
+    return cached(`analysis:v3:${symbol}`, 10 * 60 * 1000, () =>
       buildAnalysis(symbol)
     );
   });

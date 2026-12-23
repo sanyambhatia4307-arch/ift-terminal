@@ -479,6 +479,18 @@ export async function yahooFundamentals(symbol: string): Promise<FundamentalsDat
   const usual = sd?.trailingPE && fd?.returnOnEquity && fd.returnOnEquity > 0.02 ? sd.trailingPE * fd.returnOnEquity : undefined;
   const pb = ks?.priceToBook;
   const oldShare = !!usual && !!pb && (pb < usual / 4 || pb > usual * 4);
+  // A fund has no accounts, and Yahoo fills its fields with zeros and shares above 100%.
+  if (!sp?.sector && !value) {
+    return {
+      symbol,
+      name: price?.longName ?? price?.shortName ?? undefined,
+      summary: sp?.longBusinessSummary,
+      website: sp?.website,
+      fiftyTwoWeekHigh: sd?.fiftyTwoWeekHigh,
+      fiftyTwoWeekLow: sd?.fiftyTwoWeekLow,
+    };
+  }
+
   return {
     symbol,
     name: price?.longName ?? price?.shortName ?? undefined,

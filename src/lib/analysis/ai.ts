@@ -92,5 +92,5 @@ async function build(symbol: string): Promise<AiAnalysis> {
 }
 
 export function getAiAnalysis(symbol: string): Promise<AiAnalysis> {
-  return cached(`ai-analysis:${symbol}`, 10 * 60 * 1000, () => build(symbol));
+  return cached(`ai-analysis:v2:${symbol}`, 10 * 60 * 1000, () => build(symbol));
 }

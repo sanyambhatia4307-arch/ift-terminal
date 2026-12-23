@@ -19,7 +19,10 @@ import { useWatchlist } from "@/stores/watchlist";
 import type { ForecastResult } from "@/lib/analysis/forecast";
 import type { Candle } from "@/types/market";
 
-const GEO = { wide: { top: 404, low: 600, h: 658 }, phone: { top: 424, low: 564, h: 626 } };
+/** On a wide screen the line lies behind the text, on a phone it comes after it. See .sky-stock. */
+const GEO = { wide: { top: 404, low: 600, h: 658 }, phone: { top: 46, low: 186, h: 248 } };
+/** Height of the phone's flag, three lines of text */
+const FLAG = 66;
 
 export function displayName(symbol: string, name?: string): string {
   return isIndex(symbol) ? indexLabel(symbol) : companyName(symbol, name);
@@ -94,11 +97,12 @@ function Horizon({
     const edge = Math.max(0, Math.min(proj.length - 1, Math.floor(proj.length * (1 - g / (w - tx)))));
     let flags: { high: number; mid: number; low: number } | null = null;
     if (proj.length && phone) {
-      // One flag for high and middle above the cone, one for low under it.
-      const first = proj.findIndex((_, i) => PX(i + 1) >= w - g - 120);
-      const high = Math.min(...proj.slice(first).map((p) => Y(p.bull))) - 54;
-      const low = Math.min(Y(proj[Math.floor(proj.length * 0.6)].bear) + 12, h - 50);
-      flags = { high, mid: high, low: Math.max(low, high + 50) };
+      // One flag for all three, under the cone when there is room, else above it, else on it.
+      const near = proj.filter((_, i) => PX(i + 1) >= w - g - 120);
+      const under = Math.max(...near.map((p) => Y(p.bear))) + 12;
+      const above = Math.min(...near.map((p) => Y(p.bull))) - 12 - FLAG;
+      const y = under + FLAG <= h - 34 ? under : above >= top - 14 ? above : Y(proj[edge].base) - FLAG / 2;
+      flags = { high: y, mid: y, low: y };
     } else if (proj.length) {
       let mid = Y(proj[edge].base) - 34;
       let high = Math.min(Y(proj[edge].bull) - 34, mid - 31);
@@ -125,7 +129,7 @@ function Horizon({
   const { at, props } = useScrub(d?.xs ?? []);
   const future = at !== null && at >= n;
   const [x, y] = d ? d.pts[at ?? n - 1] : [0, 0];
-  const tip = useTip(x, y, w, 76, at !== null);
+  const tip = useTip(x, y, w, d?.phone ? -34 : 76, at !== null);
   const p = future && d ? d.proj[at - n] : null;
   const when = (t: number) => (day ? fmtTime(t) : rangeKey === "5D" ? `${fmtDay(t)}, ${fmtTime(t)}` : fmtDate(t));
   const closeText = (i: number) => `${fmt(candles[i].close)}, ${when(candles[i].time)}`;
@@ -205,17 +209,21 @@ function Horizon({
               <>
                 <br />
                 Middle<b>{fmt(forecast.baseTarget)}</b>
+                <br />
+                Low<b>{fmt(forecast.bearTarget)}</b>
               </>
             )}
           </span>
           {!d.phone && (
-            <span className="flag" style={{ right: d.g, top: r1(d.flags.mid) }}>
-              Middle<b>{fmt(forecast.baseTarget)}</b>
-            </span>
+            <>
+              <span className="flag" style={{ right: d.g, top: r1(d.flags.mid) }}>
+                Middle<b>{fmt(forecast.baseTarget)}</b>
+              </span>
+              <span className="flag" style={{ right: d.g, top: r1(d.flags.low) }}>
+                Low<b>{fmt(forecast.bearTarget)}</b>
+              </span>
+            </>
           )}
-          <span className="flag" style={{ right: d.g, top: r1(d.flags.low) }}>
-            Low<b>{fmt(forecast.bearTarget)}</b>
-          </span>
         </div>
       )}
       <div ref={tip} className={cn("tip", at !== null && d && "on")}>
@@ -342,14 +350,8 @@ export function StockHero({
                   <dd>{fmt(q?.previousClose)}</dd>
                 </>
               )}
-              {q?.asOf ? (
-                <>
-                  <dt>Last trade</dt>
-                  <dd>
-                    {fmtDay(q.asOf)}, {fmtTime(q.asOf)}
-                  </dd>
-                </>
-              ) : null}
+              <dt>Last trade</dt>
+              <dd>{q?.asOf ? `${fmtDay(q.asOf)}, ${fmtTime(q.asOf)}` : "n/a"}</dd>
             </dl>
             <div className="sideseg">
               <Seg label="Range" options={RANGE_OPTIONS} value={rangeKey} onChange={onRange} />

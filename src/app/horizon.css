@@ -63,7 +63,8 @@
 .flag b{font-weight:500;margin-left:4px}
 .noline{position:absolute;inset:auto 0 14px;color:var(--ink);font-size:15px;line-height:1.4}
 .noline .wrap{display:block}
-.unit{margin-left:.7em;font-size:21px;font-weight:400;font-stretch:100%;letter-spacing:0}
+.unit{margin-left:.7em;font-size:21px;font-weight:400;font-stretch:100%;letter-spacing:0;white-space:nowrap}
+@media (max-width:1080px){.unit{display:block;margin:4px 0 0 3px;font-size:17px;line-height:1.3}}
 .tip{position:absolute;top:0;left:0;pointer-events:none;white-space:nowrap;opacity:0;z-index:8;background:var(--ink);color:#fff;font-size:13px;line-height:1.4;padding:8px 11px;border-radius:4px}
 .tip.on{opacity:1}
 .tip b{font-weight:500;font-size:15px}
@@ -451,11 +452,12 @@ a.strip-label:hover{color:var(--ink);text-decoration:underline;text-underline-of
   .status{margin-left:auto}
   .menubtn{display:grid;place-items:center;width:44px;height:44px;margin-right:-12px}
   .sky-today{height:516px;--low:458px}
-  .sky-stock{height:626px;--low:570px}
+  .sky-stock{height:auto;--low:calc(100% - 56px)}
+  .sky-stock .hz{position:relative;inset:auto;height:248px}
   .say{padding-top:70px}
   .say h1{font-size:20px}
   .big{font-size:16.2vw;margin:4px 0 8px -.05em}
-  .move{font-size:17px}
+  .move{font-size:17px;text-wrap:balance}
   .band .say{padding-top:78px;gap:14px 24px}
   .band .say h1.title{font-size:42px}
   .band .big{font-size:min(14vw,60px)}
@@ -520,7 +522,7 @@ a.strip-label:hover{color:var(--ink);text-decoration:underline;text-underline-of
   .sideseg{margin:12px 0 0 -10px;justify-content:flex-start}
   .seg{overflow-x:auto;scrollbar-width:none}
   .seg::-webkit-scrollbar{display:none}
-  .sideseg .seg button{padding:0 11px}
+  .sideseg .seg button{padding:0 min(11px,2.4vw)}
   .jump .wrap{gap:24px;height:52px}
   .stop{scroll-margin-top:124px}
   .score{font-size:104px}

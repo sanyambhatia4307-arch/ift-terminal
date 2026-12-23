@@ -261,7 +261,7 @@ const lastFull = new Map<string, FundamentalsData>();
  */
 export function getFundamentals(symbol: string): Promise<FundamentalsData> {
   return cached(
-    `fundamentals:v3:${symbol}`,
+    `fundamentals:v4:${symbol}`,
     (f) => (f.partial ? 20 * 60 * 1000 : SIX_HOURS),
     async () => {
       try {

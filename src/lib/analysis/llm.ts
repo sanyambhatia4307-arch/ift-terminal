@@ -113,8 +113,8 @@ async function openrouterModel(
         { role: "user", content: user },
       ],
       ...(jsonMode ? { response_format: { type: "json_object" } } : {}),
-      // The free ones think at length by default and can use up the whole answer on it.
-      ...(paid ? {} : { reasoning: { enabled: false } }),
+      // Many models think at length by default and can use up the whole answer on it.
+      reasoning: { enabled: false },
     }),
     signal: AbortSignal.timeout(paid ? 60_000 : 25_000),
   });
@@ -337,7 +337,7 @@ export interface EnsembleModelView {
   bullReturnPct: number;
   bearReturnPct: number;
   confidence?: number; // 0..1, only when the model gives one
-  note: string;
+  note?: string; // only when it agrees with the figures
 }
 
 export interface EnsembleInput {
@@ -360,7 +360,31 @@ const ENSEMBLE_SYSTEM = (h: number) =>
   '"note": "2 short sentences on the call, naming the pattern and the single biggest risk, in plain ' +
   'words a new investor understands, with no abbreviations beyond P/E and RSI and no dashes"}';
 
-function parseModelView(model: string, text: string | null): EnsembleModelView | null {
+/** Periods such as the 50 day average or the 52 week high */
+const PERIODS = [1, 2, 3, 6, 12, 45, 50, 52, 200];
+
+/**
+ * A model can misread the figures it was given. Its note counts only when every
+ * number in it stands in those figures, in a headline or in its own estimate, and
+ * when it calls a price overbought or oversold only where the RSI says so.
+ */
+export function agrees(note: string, input: EnsembleInput, own: number[] = []): boolean {
+  const values = Object.values({ ...input.technicals, ...input.fundamentals });
+  const given = [...values.filter((v): v is number => typeof v === "number"), ...own, ...PERIODS].map(Math.abs);
+  const told = new Set(input.headlines.flatMap(numbersIn));
+  if (!numbersIn(note).every((n) => told.has(n) || given.some((g) => Math.abs(g - Number(n)) <= Math.max(1, g * 0.02)))) return false;
+
+  const rsi = input.technicals.rsi14;
+  if (typeof rsi !== "number") return !/\bRSI\b/.test(note);
+  const said = note.match(/\bRSI\b[^.\d]{0,24}(\d+(?:\.\d+)?)/);
+  if (said && Math.abs(Number(said[1]) - rsi) > 2) return false;
+  return note.split(/(?<=[.!?])\s+/).every((s) => {
+    const nearly = /\b(near\w*|close to|approach\w*|almost|not|below|above)\b/i.test(s) ? 7 : 0;
+    return !(/oversold/i.test(s) && rsi > 33 + nearly) && !(/overbought/i.test(s) && rsi < 67 - nearly);
+  });
+}
+
+function parseModelView(model: string, text: string | null, input: EnsembleInput): EnsembleModelView | null {
   if (!text) return null;
   try {
     const o = JSON.parse(text) as Record<string, unknown>;
@@ -368,8 +392,8 @@ function parseModelView(model: string, text: string | null): EnsembleModelView |
       const v = o[k];
       return typeof v === "number" && Number.isFinite(v) ? v : d;
     };
-    const note = typeof o.note === "string" ? o.note : "";
-    if (!note) return null;
+    if (typeof o.note !== "string" || !o.note) return null;
+    const own = ["base_return_pct", "bull_return_pct", "bear_return_pct"].map((k) => num(k));
     return {
       model,
       sentiment: Math.max(-1, Math.min(1, num("sentiment"))),
@@ -378,7 +402,7 @@ function parseModelView(model: string, text: string | null): EnsembleModelView |
       bullReturnPct: num("bull_return_pct"),
       bearReturnPct: num("bear_return_pct"),
       ...(typeof o.confidence === "number" && o.confidence > 0 && o.confidence <= 1 ? { confidence: o.confidence } : {}),
-      note,
+      ...(agrees(o.note, input, own) ? { note: o.note } : {}),
     };
   } catch {
     return null;
@@ -421,7 +445,7 @@ export async function runEnsemble(input: EnsembleInput): Promise<EnsembleResult>
     const results = await Promise.all(
       paidModels().map((model) =>
         openrouterModel(model, true, system, user, 500, true)
-          .then((t) => parseModelView(model, t))
+          .then((t) => parseModelView(model, t, input))
           .catch(() => null)
       )
     );
@@ -433,7 +457,7 @@ export async function runEnsemble(input: EnsembleInput): Promise<EnsembleResult>
 
   // The paid budget is spent or both failed, so a free model answers alone.
   const free = await openrouterFree(system, user, 500, true);
-  const view = free && parseModelView(free.model, free.text);
+  const view = free && parseModelView(free.model, free.text, input);
   if (view) return { source: "free", models: [view], ...average([view]) };
 
   return {

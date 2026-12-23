@@ -343,7 +343,8 @@ export default function MethodologyPage() {
               <Note>
                 As a rough guide, read 66 or more in one part as strong, 45 to 65 as middling and below 45 as weak. The
                 text beside the score is written by an AI model from price indicators, a few company figures and recent
-                headlines, or put together by rule when no model answers. It never changes the score.
+                headlines. It is put together by rule when no model answers, or when the model names a figure that does not
+                match the ones it was given. It never changes the score.
               </Note>
 
               <Sub>The seven parts</Sub>

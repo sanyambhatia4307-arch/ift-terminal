@@ -338,9 +338,8 @@ function sentimentPillar(
     // Dual-model averaged sentiment, materiality-weighted, preferred over lexicon.
     const sc = clamp100(50 + ai.sentiment * 38);
     b.scores.push(sc);
-    (ai.sentiment >= 0 ? b.drivers : b.cautions).push(
-      `AI view: ${ai.models[0].note}`
-    );
+    const note = ai.models.find((m) => m.note)?.note;
+    if (note) (ai.sentiment >= 0 ? b.drivers : b.cautions).push(`AI view: ${note}`);
   } else if (newsCount > 0) {
     const sc = clamp100(50 + s.score * 38);
     b.scores.push(sc);
@@ -468,7 +467,7 @@ export async function buildAnalysis(symbol: string): Promise<AnalysisResult> {
     ? ((fundamentals.targetMeanPrice - technicals.last) / technicals.last) * 100
     : undefined;
 
-  const aiNote = ai && ai.source !== "none" && ai.models.length > 0 ? ai.models[0].note : null;
+  const aiNote = ai?.models.find((m) => m.note)?.note;
 
   const say = (n: number | undefined) => fmtPrice(n, isIndex(symbol) ? undefined : chart.currency);
   const rulesNarrative = [

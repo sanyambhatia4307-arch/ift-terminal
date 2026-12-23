@@ -234,7 +234,7 @@ export function PriceDetail({
                       </b>{" "}
                       over {MODEL_SESSIONS} sessions
                       {m.confidence ? `, and it calls itself ${Math.round(m.confidence * 100)}% sure` : ""}.
-                      {m.note !== a?.narrative && ` ${m.note}`}
+                      {m.note && m.note !== a?.narrative && ` ${m.note}`}
                     </p>
                   ))}
                 </>
