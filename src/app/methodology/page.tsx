@@ -251,7 +251,8 @@ export default function MethodologyPage() {
                   ["5 minutes", "News, and bulk and block deals"],
                   ["10 minutes", "The score, the AI reading, the projection and IPO news"],
                   ["15 minutes", "Sector rotation"],
-                  ["30 minutes", "The screener, strongest trends and results summaries"],
+                  ["30 minutes", "The screener and strongest trends"],
+                  ["3 hours", "The last results in words, or 30 minutes in the two weeks after them"],
                   ["6 hours", "Company figures, estimates, beta and result dates"],
                   ["12 hours", "Shareholding and moves after results"],
                   ["24 hours", "Financial statements"],
@@ -1066,13 +1067,13 @@ export default function MethodologyPage() {
 
             <Part
               id="scans"
-              title="Strongest trends, and moves after results"
+              title="Strongest trends, and results"
               where={
                 <>
                   {page("/", "Today")}, {page("/earnings", "Earnings")} and stock pages
                 </>
               }
-              lede="Two quick studies: a ranking of the Nifty 50 by price trend alone, and how each stock has moved after its own results."
+              lede="A ranking of the Nifty 50 by price trend alone, how each stock has moved after its own results, and how the last results are put into words."
             >
               <Sub>Concepts</Sub>
               <Concepts items={CONCEPTS.scans} />
@@ -1098,6 +1099,26 @@ export default function MethodologyPage() {
                   ["Move", "(first close after the day of results ÷ last close before it − 1) × 100"],
                   ["Summary", "Times risen, usual move ignoring direction, best and worst. It needs 3 or more results."],
                   ["Earnings against estimates", "The gap reported by Yahoo Finance between actual and expected earnings per share, in %"],
+                ]}
+              />
+              <Sub>The last results in words</Sub>
+              <Rows
+                lift
+                rows={[
+                  ["Profit and revenue", "The latest quarter in the group's statements ÷ the same quarter a year before − 1"],
+                  [
+                    "When the feed skips that quarter",
+                    "Same months a year before = last full year + this year so far − last twelve months\nThe quarters before it are then taken off.",
+                  ],
+                  ["Left out", "Revenue of banks, insurers and other financial companies, which the feed counts in two ways"],
+                  [
+                    "Headlines",
+                    "Google News from the day before the results to 14 days after. Previews are left out, and a broker's view does not count as what management said.",
+                  ],
+                  [
+                    "AI notes",
+                    "A free AI model sums up those headlines. A sentence is dropped when a number, name or job title in it does not come from them.",
+                  ],
                 ]}
               />
               <Examples items={EXAMPLES.scans} />

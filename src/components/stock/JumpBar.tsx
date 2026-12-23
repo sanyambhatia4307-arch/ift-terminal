@@ -15,6 +15,7 @@ export function JumpBar({ links, label = "On this page" }: { links: JumpLink[]; 
   const [stuck, setStuck] = useState(false);
   const bar = useRef<HTMLElement>(null);
   const row = useRef<HTMLDivElement>(null);
+  const chosen = useRef("");
   const ids = links.map((l) => l.id).join(" ");
 
   useEffect(() => {
@@ -34,6 +35,9 @@ export function JumpBar({ links, label = "On this page" }: { links: JumpLink[]; 
           current = id;
         }
       }
+      // Two parts side by side are equally near, so the one that was asked for counts.
+      const asked = document.getElementById(chosen.current)?.getBoundingClientRect().top;
+      if (asked !== undefined && Math.abs(asked - best) < 8) current = chosen.current;
       if (innerHeight + scrollY > document.documentElement.scrollHeight - 160) {
         const last = [...list].reverse().find((id) => document.getElementById(id));
         if (last) current = last;
@@ -68,7 +72,10 @@ export function JumpBar({ links, label = "On this page" }: { links: JumpLink[]; 
             key={l.id}
             type="button"
             aria-current={l.id === active ? "true" : undefined}
-            onClick={() => document.getElementById(l.id)?.scrollIntoView({ behavior: scrollMode() })}
+            onClick={() => {
+              chosen.current = l.id;
+              document.getElementById(l.id)?.scrollIntoView({ behavior: scrollMode() });
+            }}
           >
             {l.label}
           </button>

@@ -43,7 +43,7 @@ cd "/Users/sanyambhatia/Documents/Finance Project" && git status
 | **Rotation** | Relative strength of 12 sector indices vs NIFTY (1M/3M/6M) plotted on an RRG quadrant chart (Leading, Weakening, Lagging, Improving) |
 | **Intraday** | 5-min index chart with pivots/CPR/opening range, rule-based trade plan drawn on the chart, per-lot P&L, plus an **Options/OI panel** (PCR, max pain, OI walls) |
 | **Stock** (`/stock/SYM`) | Chart with AI scenario and breakout patterns, Intelligence Score, multi-year Financials (ROCE, FCF, cash conversion), Peer comps, Analyst estimates and revisions, Shareholding, management commentary, results reactions, news |
-| **Earnings** | Results calendar (dates the companies gave the exchange, Yahoo's estimates until then), AI results brief, last-8-prints reaction history and EPS surprises |
+| **Earnings** | Results calendar (dates the companies gave the exchange, Yahoo's estimates until then), the last results in words (profit and revenue from the statements, AI notes from the headlines), last-8-prints reaction history and EPS surprises |
 | **Compare** | Up to 4 stocks: fundamentals table plus rebased 1Y performance |
 | **IPOs** | Pipeline dossiers, DRHP risk flags, live per-name news |
 | **Commodities** | Global futures and Indian ETFs in ₹/unit, expandable research view |

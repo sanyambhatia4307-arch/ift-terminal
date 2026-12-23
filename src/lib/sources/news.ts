@@ -91,6 +91,24 @@ async function recentFirst(query: string, windows: string[]): Promise<NewsItem[]
   return recent.length >= 8 ? recent : all;
 }
 
+/** The same headline from two outlets counts once. */
+function distinct(items: NewsItem[]): NewsItem[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    const key = item.title.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 60);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** Stories from a span of days, best match first, for something that has already happened. */
+export async function newsBetween(query: string, from: number, to: number): Promise<NewsItem[]> {
+  const day = (t: number) => new Date(t).toISOString().slice(0, 10);
+  const items = await googleNewsRss(`${query} after:${day(from)} before:${day(to)}`);
+  return distinct(items.filter((n) => !NOT_A_STORY.test(n.title)));
+}
+
 /** Aggregate, dedupe near-identical headlines, newest first. An empty list means that nothing matched. */
 export async function aggregatedNews(query?: string): Promise<NewsItem[]> {
   const feeds = query
@@ -104,15 +122,7 @@ export async function aggregatedNews(query?: string): Promise<NewsItem[]> {
 
   if (settled.every((r) => r.status === "rejected")) throw new Error("All news sources failed");
 
-  const seen = new Set<string>();
-  const deduped = all.filter((item) => {
-    const key = item.title.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 60);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-
-  return deduped.sort(
+  return distinct(all).sort(
     (a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()
   );
 }

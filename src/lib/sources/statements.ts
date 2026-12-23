@@ -1,7 +1,7 @@
 import { SECTOR_OF } from "@/lib/data/sectors";
 import { nseSharesIssued } from "@/lib/sources/nse";
 import { fetchChart, splitFactor, toYahooSymbol, yahooQuoteLite } from "@/lib/sources/yahoo";
-import type { FundamentalsData } from "@/types/market";
+import type { FundamentalsData, QuarterFigures } from "@/types/market";
 
 /**
  * Company figures worked out from the statements and a year of prices. Yahoo
@@ -91,28 +91,74 @@ function level(lines: Lines, names: string[]): Point[] {
   return [...new Map(all.map((p) => [p.day, p])).values()].sort((a, b) => a.day - b.day);
 }
 
+/** The latest quarter and the same one a year before */
+interface Pair {
+  now: Point;
+  before?: number;
+}
+
 /**
- * Growth of the latest quarter on the same one a year before. When the feed
- * skips that one, it is the year less its other three quarters. For some
+ * The feed often skips the quarter of a year before. Its twelve month total is
+ * the last full year, plus this year so far, less the same months a year
+ * before, so those months follow from it as the company itself gave them.
+ * Without that total the quarter is the year less its other three. For some
  * companies the year and the quarters are counted differently, and what is left
  * then looks nothing like a quarter, so it is not used.
  */
-function growth(lines: Lines, names: string[], steady: boolean): number | undefined {
+function quarterPair(lines: Lines, names: string[], steady: boolean): Pair | undefined {
   const quarters = oneOf(lines, "quarterly", names);
   const now = last(quarters);
   if (!now || Date.now() / 86_400_000 - now.day > 200) return undefined;
   const then = now.day - 365;
-  let before = quarters.find((q) => Math.abs(q.day - then) <= 20)?.value;
-  if (before === undefined) {
-    const year = oneOf(lines, "annual", names).find((y) => then <= y.day + 5 && then > y.day - 355);
-    const others = year && quarters.filter((q) => q.day <= year.day + 5 && q.day > year.day - 355);
-    if (year && others?.length === 3) {
-      const rest = year.value - sum(others);
-      const size = rest / (sum(others) / 3);
-      if (!steady || (size > 0.6 && size < 1.6)) before = rest;
-    }
-  }
-  return before && before > 0 ? now.value / before - 1 : undefined;
+  const own = quarters.find((q) => Math.abs(q.day - then) <= 20);
+  if (own) return { now, before: own.value };
+
+  const year = oneOf(lines, "annual", names).find((y) => then <= y.day + 5 && then > y.day - 355);
+  if (!year) return { now };
+  const within = quarters.filter((q) => q.day <= year.day + 5 && q.day > year.day - 355);
+  const soFar = quarters.filter((q) => q.day > year.day + 5);
+  const earlier = within.filter((q) => q.day < then);
+  const passed = Math.round((now.day - year.day) / 91.3);
+  const total = oneOf(lines, "trailing", names).find((t) => Math.abs(t.day - now.day) <= 5);
+  const rest =
+    total && soFar.length === passed && earlier.length === passed - 1
+      ? year.value + sum(soFar) - total.value - sum(earlier)
+      : within.length === 3
+        ? year.value - sum(within)
+        : undefined;
+  const size = rest === undefined ? 0 : rest / (sum(within) / within.length);
+  return { now, before: steady && !(size > 0.6 && size < 1.6) ? undefined : rest };
+}
+
+/** Growth of the latest quarter on the same one a year before. From a loss there is no such rate. */
+function growth(lines: Lines, names: string[], steady: boolean): number | undefined {
+  const pair = quarterPair(lines, names, steady);
+  return pair?.before && pair.before > 0 ? pair.now.value / pair.before - 1 : undefined;
+}
+
+const REVENUE = ["TotalRevenue", "OperatingRevenue"];
+const PROFIT = ["NetIncomeCommonStockholders", "NetIncome"];
+
+/**
+ * Profit and revenue of the latest quarter for the whole group, from its
+ * statements. Banks and insurers have no revenue in the usual sense, and it is
+ * left out as well when four quarters do not add up to the feed's own total.
+ */
+export async function latestQuarter(symbol: string): Promise<QuarterFigures | undefined> {
+  const lines = await statementLines(toYahooSymbol(symbol));
+  const profit = quarterPair(lines, PROFIT, false);
+  if (!profit) return undefined;
+  const four = oneOf(lines, "quarterly", REVENUE).slice(-4);
+  const total = last(oneOf(lines, "trailing", REVENUE));
+  const addsUp = !total || four.length < 4 || Math.abs(sum(four) / total.value - 1) < 0.05;
+  const revenue = addsUp && SECTOR_OF.get(symbol.toUpperCase()) !== "Financial Services" ? quarterPair(lines, REVENUE, true) : undefined;
+  const figures = (p: Pair) => ({ now: p.now.value, before: p.before });
+  return {
+    end: new Date(profit.now.day * 86_400_000).toISOString().slice(0, 10),
+    currency: lines.currency ?? "INR",
+    profit: figures(profit),
+    revenue: revenue?.now.day === profit.now.day ? figures(revenue) : undefined,
+  };
 }
 
 let dollar: { rate: number; at: number } | undefined;
@@ -137,8 +183,8 @@ export async function figuresFromStatements(symbol: string): Promise<Fundamental
     .filter((c): c is number => c != null);
   const paid = Object.values(chart.events?.dividends ?? {}).reduce((n, d) => n + d.amount, 0);
 
-  const revenue = twelveMonths(lines, ["TotalRevenue", "OperatingRevenue"]);
-  const profit = twelveMonths(lines, ["NetIncomeCommonStockholders", "NetIncome"]);
+  const revenue = twelveMonths(lines, REVENUE);
+  const profit = twelveMonths(lines, PROFIT);
   const equity = level(lines, ["StockholdersEquity"]);
   const equityNow = last(equity);
   const equityBefore = equityNow && equity.find((e) => Math.abs(equityNow.day - 365 - e.day) <= 45);
@@ -175,8 +221,8 @@ export async function figuresFromStatements(symbol: string): Promise<Fundamental
         ? profit.value / mean([equityNow.value, ...(equityBefore ? [equityBefore.value] : [])])
         : undefined,
     debtToEquity: debt != null && all && all > 0 ? (debt / all) * 100 : undefined,
-    revenueGrowth: growth(lines, ["TotalRevenue", "OperatingRevenue"], true),
-    earningsGrowth: growth(lines, ["NetIncomeCommonStockholders", "NetIncome"], false),
+    revenueGrowth: growth(lines, REVENUE, true),
+    earningsGrowth: growth(lines, PROFIT, false),
     totalCash: last(level(lines, ["CashCashEquivalentsAndShortTermInvestments"]))?.value,
     totalDebt: debt,
     fiftyTwoWeekHigh: m.fiftyTwoWeekHigh,

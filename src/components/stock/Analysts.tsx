@@ -62,7 +62,7 @@ export function Analysts({ symbol }: { symbol: string }) {
       ) : !call && !target && !periods.length ? (
         <p className="hint">
           {isError || f?.partial
-            ? "The feed is not giving analyst figures right now. They usually come back within the hour."
+            ? "Yahoo Finance is not giving out analyst figures right now. The app asks again on its own, so look back later."
             : "No analyst in our feed covers this company."}
         </p>
       ) : (

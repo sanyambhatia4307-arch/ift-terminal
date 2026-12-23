@@ -36,10 +36,12 @@ export function StockView({ symbol }: { symbol: string }) {
   const { data: f, isError } = useFundamentals(symbol);
   // Indices, commodities and funds have a price but no company behind them.
   const index = isIndex(symbol);
+  // India VIX is worked out from option prices, so it has no companies to list.
+  const members = index && !symbol.includes("VIX");
   const company = !index && (f ? !!(f.sector || f.marketCap) : !isError);
   const name = displayName(symbol, q?.name);
   const links = COMPANY.filter((l) => company || ["score", "chart", "news"].includes(l.id));
-  if (index) links.splice(2, 0, { id: "companies", label: "Companies" });
+  if (members) links.splice(2, 0, { id: "companies", label: "Companies" });
 
   return (
     <>
@@ -48,7 +50,7 @@ export function StockView({ symbol }: { symbol: string }) {
       <div className="ground wrap">
         <Score symbol={symbol} />
         <PriceDetail symbol={symbol} name={name} rangeKey={range} onRange={setRange} />
-        {index && (
+        {members && (
           <section className="row stop" id="companies">
             <div className="c12">
               <div className="hd">

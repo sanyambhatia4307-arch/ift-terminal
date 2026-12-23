@@ -204,7 +204,10 @@ export default function GuidePage() {
                     "Two paid models",
                     "DeepSeek V4 Flash and GPT-4o mini read the news, the prices and a few company figures. They set the news part of Sentiment and the range for the next 30 sessions. One of them also writes the text beside the score.",
                   ],
-                  ["One free model", "It writes the summaries of results, and stands in when the paid models cannot answer."],
+                  [
+                    "One free model",
+                    "It sums up the headlines about a company's results. The profit and revenue next to them come from its statements. It also stands in when the paid models cannot answer.",
+                  ],
                   [
                     "No model at all",
                     "Headlines are scored by counting words, the range comes from momentum and price swings, and the text is put together by rule. The page says which one you are reading.",

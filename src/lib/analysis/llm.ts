@@ -49,11 +49,11 @@ export function getPaidBudgetStatus() {
 
 type Tier = "free" | "paid";
 
-/** Free models come and go and are often busy, so there are several, tried in this order. */
+/** Free models come and go and are often busy, so there are several, tried in this order. The slowest is last. */
 const FREE_MODELS = [
   "google/gemma-4-31b-it:free",
-  "nvidia/nemotron-3-ultra-550b-a55b:free",
   "nvidia/nemotron-3.5-lightning:free",
+  "nvidia/nemotron-3-ultra-550b-a55b:free",
 ];
 /** Models that OpenRouter has withdrawn since the server started */
 const withdrawn = new Set<string>();
@@ -450,43 +450,134 @@ export async function runEnsemble(input: EnsembleInput): Promise<EnsembleResult>
 /* ---- Earnings brief (FREE tier) ---- */
 
 export interface EarningsBriefSummary {
-  financials: string;
-  discussions: string;
-  managementCommentary: string;
+  /** Orders, dividends, deals and the like. Profit and revenue come from the statements instead. */
+  otherPoints?: string;
+  managementCommentary?: string;
+}
+
+const numbersIn = (s: string) => (s.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => n.replace(/,/g, ""));
+const EARNED = /\b(profits?|revenues?|sales|PAT|NII|EBITDA|(interest|net|total) income)\b/i;
+const AHEAD = /\b(guidance|guides?|expects?|expected|targets?|aims?|forecasts?|outlook|plans?|will)\b/i;
+const TITLE = /\b(chair\w*|vice|president|ceo|cfo|coo|cto|md|chief|managing|director|executive|founder|head)\b/gi;
+/** A title next to a name, in either order */
+const TITLED =
+  /\b(?:MD|C[EFOT]O|[Cc]hair\w*|[Pp]resident|[Dd]irector),? (?:[A-Z][\w.]*,? ?)+|[A-Z][\w.]*, (?:[a-z]+ )?(?:MD|C[EFOT]O|[Cc]hair\w*|[Pp]resident|[Dd]irector)/g;
+const TOPIC =
+  /\b(order ?book|order (?:inflow|intake|win)|dividend|bonus|buyback|split|merger|acqui|guidance|margin|deal|loan|deposit|fresher|hir(?:e|ing)|monsoon|festive)/g;
+/** Capital letters that need no source */
+const PLAIN = new Set(["rs", "inr", "fy", "india", "indian"]);
+
+/** The short form of a title, so that "managing director" agrees with a headline's "MD" */
+const shortTitles = (s: string) =>
+  s
+    .replace(/managing director/gi, "MD")
+    .replace(/chief executive( officer)?/gi, "CEO")
+    .replace(/chief financial officer|finance chief/gi, "CFO");
+/** Bank terms in words */
+const spelled = (s: string) =>
+  s
+    .replace(/\bNIMs?\b/g, "net interest margin")
+    .replace(/\bNPA ratio\b/g, "bad loan ratio")
+    .replace(/\bG?NPAs?\b/g, "bad loans");
+const topicsIn = (s: string) => (s.toLowerCase().match(TOPIC) ?? []).map((t) => t.replace(" ", "").replace(/order(inflow|win)/, "orderintake"));
+const lettersOf = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/**
+ * A small model can swap two figures, guess a year or give a speaker a title
+ * that belongs to somebody else. So a sentence stays only when its names and
+ * titles stand together in the headlines, when each number comes from a headline
+ * on the same subject, when it does not tell what was earned, and when it is
+ * more than a headline copied.
+ */
+function supported(text: unknown, headlines: string[], company: string, dates: string): string | undefined {
+  if (typeof text !== "string") return undefined;
+  const all = `${company} ${headlines.join(" ")}`;
+  const words = new Set(shortTitles(`${all} ${dates}`).toLowerCase().match(/[a-z&]+/g));
+  const letters = lettersOf(shortTitles(all));
+  const dated = new Set(numbersIn(dates));
+  const known = headlines.map((h) => ({ numbers: new Set(numbersIn(h)), topics: new Set(topicsIn(h)) }));
+
+  const kept = text.split(/(?<=[.!?])\s+(?=[A-Z0-9"'\u2018\u201c$\u20b9])/).filter((full) => {
+    const s = shortTitles(full);
+    const names = s.replace(/^\W*\w+/, "").match(/\b[A-Z][A-Za-z&]+/g) ?? [];
+    const topics = topicsIn(s);
+    return (
+      topics.every((t) => known.some((h) => h.topics.has(t))) &&
+      numbersIn(s).every(
+        (n) => dated.has(n) || known.some((h) => h.numbers.has(n) && (!topics.length || topics.some((t) => h.topics.has(t))))
+      ) &&
+      [...names, ...(s.match(TITLE) ?? [])].map((w) => w.toLowerCase()).every((w) => words.has(w) || PLAIN.has(w)) &&
+      (s.match(TITLED) ?? []).every((m) => letters.includes(lettersOf(m))) &&
+      !(EARNED.test(s) && /\d/.test(s) && !AHEAD.test(s)) &&
+      !/;|\bheadlines?\b/i.test(s) &&
+      !letters.includes(lettersOf(s))
+    );
+  });
+  return spelled(kept.join(" ")).trim() || undefined;
+}
+
+/** Leaves out the sentences that another text already says in much the same words. */
+function without(text: string | undefined, said = ""): string | undefined {
+  const longWords = (s: string) => s.toLowerCase().match(/[a-z]{5,}/g) ?? [];
+  const known = new Set(longWords(said));
+  const kept = text?.split(/(?<=[.!?])\s+/).filter((s) => {
+    const words = longWords(s);
+    return !words.length || words.filter((w) => known.has(w)).length / words.length < 0.7;
+  });
+  return kept?.join(" ") || undefined;
 }
 
 export async function generateEarningsBrief(
   company: string,
   resultHeadlines: string[],
-  commentaryHeadlines: string[]
+  commentaryHeadlines: string[],
+  reportedOn?: string
 ): Promise<EarningsBriefSummary | null> {
   if (resultHeadlines.length + commentaryHeadlines.length === 0) return null;
+  const day = (t: string | number) =>
+    new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
+  // The outlet at the end of a title says nothing about the company.
+  const titles = (list: string[]) => list.map((t) => t.replace(/ - [^-]+$/, ""));
+  const about = titles(resultHeadlines);
+  const spoken = titles(commentaryHeadlines);
+  const today = day(Date.now());
+  const reported = reportedOn && day(reportedOn);
 
   const text = await complete(
     "free",
     "You are an equity research associate. From news headlines about an Indian company's " +
-      "latest quarterly results, produce a factual three-part brief. Only state what the " +
-      "headlines support; if coverage is thin, say so plainly. No advice, no markdown. " +
-      'Respond with a JSON object exactly of the shape {"financials": "2-3 sentences on ' +
-      'revenue/profit/margins", "discussions": "2-3 sentences on other material points: ' +
-      'segments, dividends, orders, outlook", "managementCommentary": "2-3 sentences on what ' +
-      'top executives emphasised"}',
+      "last quarterly results, write two short notes in plain English for a reader who is new " +
+      "to investing. State only what the headlines say, and give numbers exactly as they do. " +
+      "Never add a name, a job title, a year or a reason that is not in them. Leave out profit, " +
+      "revenue and income figures, because the page already shows them. Write whole sentences in " +
+      "your own words, one fact each, and spell out short forms such as NIM or NPA. If the " +
+      "headlines have nothing for a note, make it an empty string. No advice, no markdown. " +
+      'Respond with a JSON object exactly of the shape {"otherPoints": "1-3 sentences on ' +
+      'orders, dividends, deals, segments, margins or outlook", "managementCommentary": "1-3 ' +
+      "sentences on what the company's own executives said\"}. " +
+      'For example, from "Acme Q1 results: profit up 9%, Rs 4 dividend declared", "Acme opens ' +
+      'second plant in Pune" and "Demand to pick up after monsoon, says Acme MD A Rao" you ' +
+      'would write {"otherPoints": "Acme declared a dividend of Rs 4 a share. It has opened a ' +
+      'second plant in Pune.", "managementCommentary": "Acme\'s managing director, A Rao, ' +
+      'expects demand to pick up after the monsoon."}',
     JSON.stringify({
+      today,
+      ...(reported ? { results_reported_on: reported } : {}),
       company,
-      results_coverage: resultHeadlines,
-      management_commentary_coverage: commentaryHeadlines,
+      results_coverage: about,
+      management_commentary_coverage: spoken,
     }),
-    800,
+    600,
     true
   );
   if (!text) return null;
   try {
-    const obj = JSON.parse(text) as Partial<EarningsBriefSummary>;
-    if (obj.financials && obj.discussions && obj.managementCommentary) {
-      return obj as EarningsBriefSummary;
-    }
+    const obj = JSON.parse(text) as Record<string, unknown>;
+    const checked = (note: unknown) => supported(note, [...about, ...spoken], company, `${today} ${reported ?? ""}`);
+    const managementCommentary = checked(obj.managementCommentary);
+    const otherPoints = without(checked(obj.otherPoints), managementCommentary);
+    return otherPoints || managementCommentary ? { otherPoints, managementCommentary } : null;
   } catch {
-    // malformed: headline-only UI
+    return null; // not JSON, so the page shows the headlines on their own
   }
-  return null;
 }

@@ -174,6 +174,16 @@ export interface EstimatesData {
   revisionTrend?: "up" | "down" | "flat";
 }
 
+/** The latest quarter of a company, next to the same months a year before when they are known */
+export interface QuarterFigures {
+  /** Last day of the quarter */
+  end: string;
+  /** Currency of the statements */
+  currency: string;
+  profit: { now: number; before?: number };
+  revenue?: { now: number; before?: number };
+}
+
 export interface FinancialQuarter {
   /** Last day of the quarter */
   date: string;

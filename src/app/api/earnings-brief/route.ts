@@ -1,66 +1,36 @@
 import { handle } from "@/lib/api-route";
 import { generateEarningsBrief, type EarningsBriefSummary } from "@/lib/analysis/llm";
 import { cached } from "@/lib/cache";
-import { getFundamentals, getNews } from "@/lib/market";
+import { resultsNews, type ResultsNews } from "@/lib/results-news";
 import type { NewsItem } from "@/types/market";
 
 export const dynamic = "force-dynamic";
 
-export interface EarningsBrief {
-  symbol: string;
-  company: string;
-  resultNews: NewsItem[];
-  commentaryNews: NewsItem[];
+export interface EarningsBrief extends ResultsNews {
   summary: EarningsBriefSummary | null;
-  generatedAt: number;
 }
 
-/** First words that many companies share, so one more word is needed to tell them apart. */
-const SHARED = /^(state|bank|indian|india|hindustan|bharat|tata|adani|bajaj|hdfc|icici|sbi|national|united|union|power|oil|general|max|coal|new|jio|shriram|l&t|ultra|sun|dr)$/i;
+const MINUTE = 60 * 1000;
+const DAY = 24 * 60 * MINUTE;
 
-/** The search is loose, so keep only headlines that name the company. */
-function names(company: string, symbol: string): (n: NewsItem) => boolean {
-  const words = company.replace(/^the\s+/i, "").split(/\s+/);
-  const key = (SHARED.test(words[0] ?? "") ? words.slice(0, 2).join(" ") : (words[0] ?? symbol)).toLowerCase();
-  const ticker = new RegExp(`\\b${symbol.replace(/[^A-Z0-9]/g, ".")}\\b`, "i");
-  return (n) => n.title.toLowerCase().includes(key) || ticker.test(n.title);
-}
+/** The search covers the two weeks after the results. Once those have passed, little changes until the next ones. */
+const keepFor = (r: ResultsNews) =>
+  r.resultNews.length && r.reportedOn && Date.now() - Date.parse(r.reportedOn) > 15 * DAY ? 180 * MINUTE : 30 * MINUTE;
 
+/** The figures and headlines come at once with ?part=news. The summary can take the AI model half a minute. */
 export function GET(req: Request) {
-  return handle(async () => {
+  return handle(async (): Promise<EarningsBrief> => {
     const sp = new URL(req.url).searchParams;
     const symbol = (sp.get("symbol") ?? "").trim().toUpperCase();
     if (!symbol) throw new Error("symbol required");
 
-    return cached(`earnings-brief:${symbol}`, 30 * 60 * 1000, async () => {
-      let company = symbol;
-      try {
-        company = (await getFundamentals(symbol)).name ?? symbol;
-      } catch {
-        // index/ETF: keep symbol
-      }
-      const aboutIt = names(company, symbol);
-      const [resultNews, commentaryNews] = await Promise.all([
-        getNews(`${company} quarterly results revenue profit`)
-          .then((n) => n.filter(aboutIt).slice(0, 6))
-          .catch(() => [] as NewsItem[]),
-        getNews(`${company} CEO management guidance outlook earnings call`)
-          .then((n) => n.filter(aboutIt).slice(0, 6))
-          .catch(() => [] as NewsItem[]),
-      ]);
-      const summary = await generateEarningsBrief(
-        company,
-        resultNews.map((n) => n.title),
-        commentaryNews.map((n) => n.title)
-      );
-      return {
-        symbol,
-        company,
-        resultNews,
-        commentaryNews,
-        summary,
-        generatedAt: Date.now(),
-      } satisfies EarningsBrief;
+    const found = () => cached(`results-news:v8:${symbol}`, keepFor, () => resultsNews(symbol));
+    if (sp.get("part") === "news") return { ...(await found()), summary: null };
+    // The free models are often busy, so a missing summary is asked for again soon.
+    return cached(`earnings-brief:v12:${symbol}`, (b) => (b.summary ? keepFor(b) : 5 * MINUTE), async () => {
+      const c = await found();
+      const titles = (list: NewsItem[]) => list.map((n) => n.title);
+      return { ...c, summary: await generateEarningsBrief(c.company, titles(c.resultNews), titles(c.commentaryNews), c.reportedOn) };
     });
   });
 }
