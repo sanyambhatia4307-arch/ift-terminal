@@ -24,7 +24,7 @@ export interface ChartShape {
   support?: TrendLine;
   targetPrice?: number; // measured-move objective on breakout
   targetPct?: number;
-  breakoutLevel?: number; // the price a decisive close must clear to trigger
+  breakoutLevel?: number; // the close that would confirm the shape, or end a channel
   breakoutDirection?: "up" | "down";
   apexTime?: number; // where the rails are projected to converge / break
 }
@@ -67,6 +67,10 @@ function fit(points: Pivot[]): { slope: number; intercept: number } | null {
   const intercept = (sy - slope * sx) / n;
   return { slope, intercept };
 }
+
+const rs = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
+const toward = (side: "above" | "below", level: number, target: number) =>
+  `A close ${side} ${rs(level)} would point towards ${rs(target)}.`;
 
 export function detectShape(candles: Candle[]): ChartShape | null {
   if (candles.length < 60) return null;
@@ -123,9 +127,9 @@ export function detectShape(candles: Candle[]): ChartShape | null {
   const supDn = supSlope < -FLAT;
   const supFlat = !supUp && !supDn;
 
-  let shape = "Range / Rectangle";
+  let shape = "Sideways range";
   let signal: ChartShape["signal"] = "neutral";
-  let expectation = "Trade the range edges until a decisive close beyond either boundary.";
+  let expectation = "The price has been moving between two levels. A clear close beyond either one would end the range.";
   let target: number | undefined;
   let breakoutLevel: number | undefined;
   let breakoutDirection: "up" | "down" | undefined;
@@ -145,83 +149,83 @@ export function detectShape(candles: Candle[]): ChartShape | null {
     lastTwoLows[1].i - lastTwoLows[0].i > 8;
 
   if (doubleTop && last < lastTwoHighs[0].price) {
-    shape = "Double Top";
+    shape = "Double top";
     signal = "bearish";
     const neckline = Math.min(...pl.slice(-3).map((p) => p.price));
     target = neckline - (lastTwoHighs[0].price - neckline);
     breakoutLevel = neckline;
     breakoutDirection = "down";
-    expectation = `Reversal risk: a decisive close below the ₹${neckline.toFixed(0)} neckline projects toward ₹${target.toFixed(0)}.`;
+    expectation = `The price turned down twice near the same high. ${toward("below", neckline, target)}`;
   } else if (doubleBottom && last > lastTwoLows[0].price) {
-    shape = "Double Bottom";
+    shape = "Double bottom";
     signal = "bullish";
     const neckline = Math.max(...ph.slice(-3).map((p) => p.price));
     target = neckline + (neckline - lastTwoLows[0].price);
     breakoutLevel = neckline;
     breakoutDirection = "up";
-    expectation = `Reversal setup: a decisive close above the ₹${neckline.toFixed(0)} neckline projects toward ₹${target.toFixed(0)}.`;
+    expectation = `The price turned up twice near the same low. ${toward("above", neckline, target)}`;
   } else if (converging && resDn && supUp) {
-    shape = "Symmetrical Triangle";
+    shape = "Symmetrical triangle";
     const up = supSlope + resSlope >= 0;
     signal = "neutral";
     breakoutDirection = up ? "up" : "down";
     breakoutLevel = up ? resAtEnd : supAtEnd;
     target = last + (up ? height : -height);
-    expectation = `Coiling toward the apex; a close ${up ? "above" : "below"} ₹${breakoutLevel.toFixed(0)} should lead, measured move ≈ ₹${Math.abs(height).toFixed(0)} to ₹${target.toFixed(0)}.`;
+    expectation = `Highs are falling while lows are rising, so the range is tightening. ${toward(up ? "above" : "below", breakoutLevel, target)}`;
   } else if (resFlat && supUp) {
-    shape = "Ascending Triangle";
+    shape = "Ascending triangle";
     signal = "bullish";
     breakoutLevel = resAtEnd;
     breakoutDirection = "up";
     target = resAtEnd + height;
-    expectation = `Bullish continuation; a close above ₹${resAtEnd.toFixed(0)} projects toward ₹${target.toFixed(0)}.`;
+    expectation = `Highs are level while lows are rising. ${toward("above", resAtEnd, target)}`;
   } else if (resDn && supFlat) {
-    shape = "Descending Triangle";
+    shape = "Descending triangle";
     signal = "bearish";
     breakoutLevel = supAtEnd;
     breakoutDirection = "down";
     target = supAtEnd - height;
-    expectation = `Bearish continuation; a close below ₹${supAtEnd.toFixed(0)} projects toward ₹${target.toFixed(0)}.`;
+    expectation = `Highs are falling while lows are level. ${toward("below", supAtEnd, target)}`;
   } else if (converging && resUp && supUp) {
-    shape = "Rising Wedge";
+    shape = "Rising wedge";
     signal = "bearish";
     breakoutLevel = supAtEnd;
     breakoutDirection = "down";
     target = last - height;
-    expectation = `Rising wedges typically resolve lower; a close below the ₹${supAtEnd.toFixed(0)} lower rail projects toward ₹${target.toFixed(0)}.`;
+    expectation = `Highs and lows are both rising but closing in on each other, which often ends in a fall. ${toward("below", supAtEnd, target)}`;
   } else if (converging && resDn && supDn) {
-    shape = "Falling Wedge";
+    shape = "Falling wedge";
     signal = "bullish";
     breakoutLevel = resAtEnd;
     breakoutDirection = "up";
     target = last + height;
-    expectation = `Falling wedges typically resolve higher; a close above the ₹${resAtEnd.toFixed(0)} upper rail projects toward ₹${target.toFixed(0)}.`;
+    expectation = `Highs and lows are both falling but closing in on each other, which often ends in a rise. ${toward("above", resAtEnd, target)}`;
   } else if (resUp && supUp) {
-    shape = "Ascending Channel";
+    shape = "Rising channel";
     signal = "bullish";
     breakoutLevel = supAtEnd;
-    breakoutDirection = "up";
-    expectation = `Uptrend channel; buy-the-dip near the ₹${supAtEnd.toFixed(0)} lower rail holds while it does, a break below it warns of a trend change.`;
+    breakoutDirection = "down";
+    expectation = `Highs and lows are both rising. A close below ${rs(supAtEnd)} would break that trend.`;
   } else if (resDn && supDn) {
-    shape = "Descending Channel";
+    shape = "Falling channel";
     signal = "bearish";
     breakoutLevel = resAtEnd;
-    breakoutDirection = "down";
-    expectation = `Downtrend channel; rallies into the ₹${resAtEnd.toFixed(0)} upper rail tend to fade until a close above it breaks the trend.`;
+    breakoutDirection = "up";
+    expectation = `Highs and lows are both falling. A close above ${rs(resAtEnd)} would break that trend.`;
   } else {
-    // Range / Rectangle · two-sided; flag the nearer edge as the trigger.
+    // Range / Rectangle: two-sided; flag the nearer edge as the trigger.
     const distUp = Math.abs(resAtEnd - last);
     const distDn = Math.abs(last - supAtEnd);
     breakoutDirection = distUp <= distDn ? "up" : "down";
     breakoutLevel = breakoutDirection === "up" ? resAtEnd : supAtEnd;
-    expectation = `Range-bound between ₹${supAtEnd.toFixed(0)} and ₹${resAtEnd.toFixed(0)}; a decisive close beyond either edge sets the next leg.`;
+    expectation = `The price is moving between ${rs(supAtEnd)} and ${rs(resAtEnd)}. A clear close beyond either one would end the range.`;
   }
 
   const touches = ph.length + pl.length;
   const confidence: ChartShape["confidence"] = touches >= 7 ? "high" : touches >= 5 ? "medium" : "low";
 
-  const slopeWord = (s: number) => (s > FLAT ? "rising" : s < -FLAT ? "falling" : "flat");
-  const description = `Resistance ${slopeWord(resSlope)}, support ${slopeWord(supSlope)} over ~${win} sessions (${ph.length} high / ${pl.length} low pivots).`;
+  const slopeWord = (s: number) => (s > FLAT ? "rising" : s < -FLAT ? "falling" : "level");
+  const description = `Highs are ${slopeWord(resSlope)} and lows are ${slopeWord(supSlope)} over the last ${win} sessions, read from ${ph.length} high and ${pl.length} low turning points.`;
 
   return {
     shape,

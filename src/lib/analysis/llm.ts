@@ -5,9 +5,9 @@ import type { TechnicalIndicators } from "@/lib/analysis/technical";
 /**
  * LLM layer with a two-tier OpenRouter setup:
  *
- *   FREE tier  (OPENROUTER_FREE_MODEL, $0)   · earnings briefs, headline
+ *   FREE tier  (OPENROUTER_FREE_MODEL, $0)  : earnings briefs, headline
  *              sentiment NLP. Used liberally; no daily cap.
- *   PAID tier  (OPENROUTER_PAID_MODEL)       · only the Intelligence Score
+ *   PAID tier  (OPENROUTER_PAID_MODEL)      : only the Intelligence Score
  *              narrative, guarded by LLM_PAID_DAILY_TOKENS. When the daily
  *              budget is exhausted the call silently downgrades to FREE.
  *
@@ -49,8 +49,23 @@ export function getPaidBudgetStatus() {
 
 type Tier = "free" | "paid";
 
+/** Free models come and go and are often busy, so there are several, tried in this order. */
+const FREE_MODELS = [
+  "google/gemma-4-31b-it:free",
+  "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "nvidia/nemotron-3.5-lightning:free",
+];
+/** Models that OpenRouter has withdrawn since the server started */
+const withdrawn = new Set<string>();
+
+function freeModels(): string[] {
+  const own = process.env.OPENROUTER_FREE_MODEL;
+  return [...new Set(own ? [own, ...FREE_MODELS] : FREE_MODELS)].filter((m) => !withdrawn.has(m));
+}
+
+/** The free model that is asked first. */
 export function freeModel(): string {
-  return process.env.OPENROUTER_FREE_MODEL ?? "openai/gpt-oss-120b:free";
+  return freeModels()[0] ?? FREE_MODELS[0];
 }
 
 /** The two paid models that run together as an ensemble. */
@@ -60,6 +75,16 @@ export function paidModels(): string[] {
     process.env.OPENROUTER_PAID_MODEL_B ?? "openai/gpt-4o-mini",
   ];
 }
+
+/** Model text goes straight onto the page, so it follows the same rules as the rest: no long dashes, no markdown. */
+const clean = (text: string | null | undefined): string | null =>
+  text
+    ?.replace(/^\s*```(?:json)?|```\s*$/g, "")
+    .replace(/\u2011/g, "-")
+    .replace(/\s*(?:\u2014|\\u2014)\s*/g, ", ")
+    .replace(/\s+(?:\u2013|\\u2013)\s+/g, ", ")
+    .replace(/\*\*/g, "")
+    .trim() || null;
 
 /** Low-level call to a specific OpenRouter model. `paid` flags budget metering. */
 async function openrouterModel(
@@ -88,16 +113,34 @@ async function openrouterModel(
         { role: "user", content: user },
       ],
       ...(jsonMode ? { response_format: { type: "json_object" } } : {}),
+      // The free ones think at length by default and can use up the whole answer on it.
+      ...(paid ? {} : { reasoning: { enabled: false } }),
     }),
-    signal: AbortSignal.timeout(60_000),
+    signal: AbortSignal.timeout(paid ? 60_000 : 25_000),
   });
+  if (res.status === 404) withdrawn.add(model);
   if (!res.ok) throw new Error(`OpenRouter ${model} ${res.status}`);
   const json = (await res.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
+    choices?: Array<{ message?: { content?: string | null } }>;
     usage?: { total_tokens?: number };
   };
   if (paid) recordPaidUsage(json.usage?.total_tokens ?? maxTokens);
-  return json.choices?.[0]?.message?.content?.trim() || null;
+  return clean(json.choices?.[0]?.message?.content);
+}
+
+async function openrouterFree(
+  system: string,
+  user: string,
+  maxTokens: number,
+  jsonMode: boolean
+): Promise<{ model: string; text: string } | null> {
+  const end = Date.now() + 40_000;
+  for (const model of freeModels()) {
+    if (Date.now() > end) break;
+    const text = await openrouterModel(model, false, system, user, maxTokens, jsonMode).catch(() => null);
+    if (text) return { model, text };
+  }
+  return null;
 }
 
 async function openrouterChat(
@@ -108,9 +151,9 @@ async function openrouterChat(
   jsonMode: boolean
 ): Promise<string | null> {
   // Paid single-model requests use model A, and downgrade to free once spent.
-  const usePaid = tier === "paid" && paidBudgetAvailable();
-  const model = usePaid ? paidModels()[0] : freeModel();
-  return openrouterModel(model, usePaid, system, user, maxTokens, jsonMode);
+  if (tier === "paid" && paidBudgetAvailable())
+    return openrouterModel(paidModels()[0], true, system, user, maxTokens, jsonMode);
+  return (await openrouterFree(system, user, maxTokens, jsonMode))?.text ?? null;
 }
 
 /* ---- Legacy fallback providers ---- */
@@ -140,7 +183,7 @@ async function deepseekChat(
   });
   if (!res.ok) throw new Error(`DeepSeek ${res.status}`);
   const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-  return json.choices?.[0]?.message?.content?.trim() || null;
+  return clean(json.choices?.[0]?.message?.content);
 }
 
 async function anthropicChat(
@@ -156,12 +199,11 @@ async function anthropicChat(
     system,
     messages: [{ role: "user", content: user }],
   });
-  return (
+  return clean(
     response.content
       .filter((b): b is Anthropic.TextBlock => b.type === "text")
       .map((b) => b.text)
       .join(" ")
-      .trim() || null
   );
 }
 
@@ -278,7 +320,7 @@ export async function generateNarrative(input: NarrativeInput): Promise<string |
       "Write a tight 4-6 sentence analyst note: explain WHY the score is what it is by " +
       "synthesizing the strongest and weakest pillars, reconcile the technical picture with the " +
       "news flow, flag the single biggest risk to the thesis, and mention concrete price levels. " +
-      "Never issue buy/sell commands · explain. Plain text only, no markdown, no preamble, " +
+      "Never issue buy/sell commands; explain. Plain text only, no markdown, no preamble, " +
       "no disclaimers (the UI shows one).",
     context,
     600
@@ -315,7 +357,8 @@ const ENSEMBLE_SYSTEM = (h: number) =>
   '{"sentiment": <-1..1 news/stock sentiment>, "technical_bias": <-1..1 chart posture>, ' +
   '"base_return_pct": <most-likely % move over the horizon>, "bull_return_pct": <upside case %>, ' +
   '"bear_return_pct": <downside case %>, "confidence": <0..1>, ' +
-  '"note": "2 crisp sentences on the call, citing the pattern and the single biggest risk"}';
+  '"note": "2 short sentences on the call, naming the pattern and the single biggest risk, in plain ' +
+  'words a new investor understands, with no abbreviations beyond P/E and RSI and no dashes"}';
 
 function parseModelView(model: string, text: string | null): EnsembleModelView | null {
   if (!text) return null;
@@ -390,14 +433,10 @@ export async function runEnsemble(input: EnsembleInput): Promise<EnsembleResult>
     }
   }
 
-  // Budget spent or paid failed: one free-model call.
-  try {
-    const text = await openrouterModel(freeModel(), false, system, user, 500, true);
-    const view = parseModelView(freeModel(), text);
-    if (view) return { source: "free", models: [view], ...average([view]) };
-  } catch {
-    // fall through
-  }
+  // The paid budget is spent or both failed, so a free model answers alone.
+  const free = await openrouterFree(system, user, 500, true);
+  const view = free && parseModelView(free.model, free.text);
+  if (view) return { source: "free", models: [view], ...average([view]) };
 
   return {
     source: "none",
@@ -432,7 +471,7 @@ export async function generateEarningsBrief(
       "latest quarterly results, produce a factual three-part brief. Only state what the " +
       "headlines support; if coverage is thin, say so plainly. No advice, no markdown. " +
       'Respond with a JSON object exactly of the shape {"financials": "2-3 sentences on ' +
-      'revenue/profit/margins", "discussions": "2-3 sentences on other material points · ' +
+      'revenue/profit/margins", "discussions": "2-3 sentences on other material points: ' +
       'segments, dividends, orders, outlook", "managementCommentary": "2-3 sentences on what ' +
       'top executives emphasised"}',
     JSON.stringify({
@@ -450,7 +489,7 @@ export async function generateEarningsBrief(
       return obj as EarningsBriefSummary;
     }
   } catch {
-    // malformed · headline-only UI
+    // malformed: headline-only UI
   }
   return null;
 }

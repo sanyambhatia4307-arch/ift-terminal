@@ -118,16 +118,14 @@ export async function buildForecast(symbol: string, horizonDays: number): Promis
   const sentimentScore = ai?.sentiment ?? 0;
   const patterns = indicatorPatterns(t, sentimentScore);
 
-  const months = Math.round((horizonDays / 21) * 10) / 10;
-  const dir = basePct >= 0 ? "+" : "";
+  const rs = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
   const engine =
-    source === "ensemble" ? "two AI models" : source === "free" ? "one AI model" : "a momentum model";
+    source === "none"
+      ? "recent momentum and volatility"
+      : `${(ai?.models.length ?? 1) > 1 ? "two AI models" : "one AI model"} and the shape of the chart`;
   const summary =
-    `Scenario range, not a forecast. If the current trend and news flow hold, a base case sits near ` +
-    `₹${baseTarget.toFixed(0)} (${dir}${basePct.toFixed(1)}%) over ~${months} months, bracketed by a bull case ` +
-    `₹${bullTarget.toFixed(0)} (+${bullPct.toFixed(1)}%) and a bear case ₹${bearTarget.toFixed(0)} (${bearPct.toFixed(1)}%). ` +
-    `Derived from ${engine} blended with the chart pattern.` +
-    (shape ? ` Pattern: ${shape.shape}; ${shape.expectation}` : "");
+    `Over the next ${horizonDays} sessions the range runs from ${rs(bearTarget)} to ${rs(bullTarget)}, ` +
+    `with a middle path to ${rs(baseTarget)}. It is worked out from ${engine}.`;
 
   return {
     symbol,
@@ -159,30 +157,32 @@ function indicatorPatterns(
   if (t.sma50 && t.sma200) {
     const golden = t.sma50 > t.sma200;
     p.push({
-      name: golden ? "Golden-cross regime" : "Death-cross regime",
+      name: golden ? "50 day average above the 200 day" : "50 day average below the 200 day",
       signal: golden ? "bullish" : "bearish",
-      detail: `50-DMA ${golden ? "above" : "below"} 200-DMA.`,
+      detail: golden
+        ? "The medium trend is stronger than the long one. The moment they cross is called a golden cross."
+        : "The medium trend is weaker than the long one. The moment they cross is called a death cross.",
     });
   }
   if (t.rsi14 !== undefined) {
-    if (t.rsi14 > 70) p.push({ name: "Overbought (RSI)", signal: "bearish", detail: `RSI ${t.rsi14.toFixed(0)}; pullback risk.` });
-    else if (t.rsi14 < 30) p.push({ name: "Oversold (RSI)", signal: "bullish", detail: `RSI ${t.rsi14.toFixed(0)}; bounce-prone.` });
+    if (t.rsi14 > 70) p.push({ name: "Bought heavily", signal: "bearish", detail: `RSI is ${t.rsi14.toFixed(0)}. Above 70 a pullback is more likely.` });
+    else if (t.rsi14 < 30) p.push({ name: "Sold heavily", signal: "bullish", detail: `RSI is ${t.rsi14.toFixed(0)}. Below 30 a bounce is more likely.` });
   }
   if (t.macdHistogram !== undefined)
     p.push({
-      name: t.macdHistogram > 0 ? "MACD momentum up" : "MACD momentum down",
+      name: t.macdHistogram > 0 ? "Momentum improving" : "Momentum fading",
       signal: t.macdHistogram > 0 ? "bullish" : "bearish",
-      detail: `MACD histogram ${t.macdHistogram > 0 ? "positive" : "negative"}.`,
+      detail: `The MACD line is ${t.macdHistogram > 0 ? "above" : "below"} its signal line.`,
     });
   if (t.pctFrom52wHigh !== undefined && t.pctFrom52wHigh > -3)
-    p.push({ name: "52-week breakout watch", signal: "bullish", detail: "Within 3% of the 52-week high." });
+    p.push({ name: "Close to its 52 week high", signal: "bullish", detail: "The price is within 3% of the highest level in a year." });
   if (t.volumeRatio !== undefined && t.volumeRatio > 1.4)
-    p.push({ name: "Volume surge", signal: "neutral", detail: `5-day volume ${((t.volumeRatio - 1) * 100).toFixed(0)}% above norm.` });
+    p.push({ name: "Volume above normal", signal: "neutral", detail: `Volume over five days is ${((t.volumeRatio - 1) * 100).toFixed(0)}% above its 20 day average.` });
   if (Math.abs(sentimentScore) > 0.25)
     p.push({
-      name: sentimentScore > 0 ? "Bullish news flow" : "Bearish news flow",
+      name: sentimentScore > 0 ? "Positive news" : "Negative news",
       signal: sentimentScore > 0 ? "bullish" : "bearish",
-      detail: `Headlines skew ${sentimentScore > 0 ? "positive" : "negative"}.`,
+      detail: `Recent headlines lean ${sentimentScore > 0 ? "positive" : "negative"}.`,
     });
   return p;
 }

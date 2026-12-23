@@ -1,18 +1,20 @@
 import {
   TRADEABLE_INDICES,
+  lotOn,
   type IntradayAnalysis,
   type IntradayLevels,
   type TradeableIndex,
   type TradePlan,
 } from "@/lib/analysis/intraday-types";
-import { getChart, getMarketStatus } from "@/lib/market";
+import { fmt } from "@/lib/format";
+import { getChart, getMarketStatus, getQuote } from "@/lib/market";
 import type { Candle } from "@/types/market";
 
 /**
- * Intraday levels + trade-plan engine for index derivatives.
- * Indices carry no volume on free feeds, so the toolkit is the classic
- * index-scalper set: floor-trader pivots, CPR, opening range, 20-EMA bias.
- * Config and result types live in intraday-types.ts (client-safe).
+ * Levels and a trade plan for index derivatives within a day. Free feeds carry
+ * no volume for an index, so this uses what traders use without it: pivots, the
+ * middle band (CPR), the opening range and a 20 bar average. The settings and
+ * result types live in intraday-types.ts, which the browser can import.
  */
 
 function istDay(epochSeconds: number): string {
@@ -46,9 +48,11 @@ export async function buildIntradayAnalysis(key: string): Promise<IntradayAnalys
   const idx = TRADEABLE_INDICES.find((i) => i.key === key.toUpperCase());
   if (!idx) throw new Error(`Unknown tradeable index: ${key}`);
 
-  const [chart, status] = await Promise.all([
+  const [chart, status, daily, quote] = await Promise.all([
     getChart(idx.symbol, "5d", "5m"),
     getMarketStatus().catch(() => null),
+    getChart(idx.symbol, "1mo", "1d").catch(() => null),
+    getQuote(idx.symbol).catch(() => null),
   ]);
   const sessions = groupBySession(chart.candles);
   if (sessions.length < 2) throw new Error("Insufficient intraday history");
@@ -60,9 +64,13 @@ export async function buildIntradayAnalysis(key: string): Promise<IntradayAnalys
   const current = marketOpen ? sessions[sessions.length - 1] : null;
   const basis = marketOpen ? sessions[sessions.length - 2] : sessions[sessions.length - 1];
 
-  const bHigh = Math.max(...basis.candles.map((c) => c.high));
-  const bLow = Math.min(...basis.candles.map((c) => c.low));
-  const bClose = basis.candles[basis.candles.length - 1].close;
+  // The official daily bar where there is one. The last five minute bar of a
+  // day is not its close, which the exchange averages over the final half hour.
+  const day = daily?.candles.find((c) => istDay(c.time) === basis.date);
+  const bHigh = day?.high ?? Math.max(...basis.candles.map((c) => c.high));
+  const bLow = day?.low ?? Math.min(...basis.candles.map((c) => c.low));
+  const bClose =
+    day?.close ?? (marketOpen ? quote?.previousClose : undefined) ?? basis.candles[basis.candles.length - 1].close;
 
   const pivot = (bHigh + bLow + bClose) / 3;
   const bc = (bHigh + bLow) / 2;
@@ -72,9 +80,7 @@ export async function buildIntradayAnalysis(key: string): Promise<IntradayAnalys
   const display = current ?? sessions[sessions.length - 1];
   const closes = display.candles.map((c) => c.close);
   const last = closes[closes.length - 1];
-  const prevCloseForChange = marketOpen
-    ? bClose
-    : sessions[sessions.length - 2].candles.at(-1)!.close;
+  const previousClose = quote?.previousClose ?? sessions[sessions.length - 2].candles.at(-1)!.close;
 
   const orCandles = current?.candles.slice(0, 3); // first 3 × 5m = 15 min
   const levels: IntradayLevels = {
@@ -94,50 +100,52 @@ export async function buildIntradayAnalysis(key: string): Promise<IntradayAnalys
     ema20: ema(closes, 20) ? round(ema(closes, 20)!) : undefined,
   };
 
-  // Bias: price vs pivot/CPR and the 5-minute 20-EMA.
-  const abovePivot = last > pivot;
-  const aboveEma = levels.ema20 === undefined || last > levels.ema20;
-  const aboveCpr = last > levels.tc;
-  const belowCpr = last < levels.bc;
-  let bias: IntradayAnalysis["bias"];
-  let biasReason: string;
-  if (abovePivot && aboveEma && aboveCpr) {
-    bias = "bullish";
-    biasReason = "Price is above the central pivot, above the CPR band, and holding over the 5-min 20-EMA.";
-  } else if (!abovePivot && !aboveEma && belowCpr) {
-    bias = "bearish";
-    biasReason = "Price is below the central pivot, below the CPR band, and under the 5-min 20-EMA.";
-  } else {
-    bias = "neutral";
-    biasReason = "Price is inside or chopping around the CPR/pivot zone · no clean directional edge yet.";
-  }
+  // Which way it leans: beyond the middle band, with the 20 bar average in
+  // agreement. Early in the day that average does not exist, so the band decides.
+  const { ema20 } = levels;
+  const above = last > levels.tc;
+  const below = last < levels.bc;
+  const agrees = ema20 === undefined || (above ? last > ema20 : last < ema20);
+  const place = above ? "above" : "below";
+  const bias: IntradayAnalysis["bias"] = !agrees ? "neutral" : above ? "bullish" : below ? "bearish" : "neutral";
+  const biasReason =
+    !above && !below
+      ? "The price is inside the middle band, so neither buyers nor sellers are in control."
+      : ema20 === undefined
+        ? `The price is ${place} the middle band. The average of the last 20 bars is not ready yet, so this rests on the band alone.`
+        : agrees
+          ? `The price is ${place} the middle band and ${place} the average of the last 20 five minute bars.`
+          : `The price is ${place} the middle band but ${above ? "below" : "above"} the average of the last 20 five minute bars, so the two signs disagree.`;
 
-  const narrow = (tc - bc) / pivot < 0.0015; // narrow CPR → trend-day potential
+  const narrow = Math.abs(tc - bc) / pivot < 0.0015;
+  const after =
+    `${narrow ? "The middle band is narrow, which some traders read as a sign of a one way day. " : ""}` +
+    "Once target 1 is reached, move the stop to your entry price.";
+
+  const lot = lotOn(idx, istDay(Date.now() / 1000));
 
   let plan: TradePlan;
   if (bias === "bullish") {
     const entry = round(Math.max(last, levels.orHigh ?? last));
     const stop = round(Math.max(levels.bc, levels.orLow ?? levels.s1, levels.s1));
-    const target1 = round(entry < levels.r1 ? levels.r1 : levels.r2);
-    const target2 = round(target1 === levels.r1 ? levels.r2 : levels.r3);
-    plan = buildPlanNumbers("LONG", idx, entry, stop, target1, target2,
-      `Go long ${idx.derivative} futures (or an at-the-money call) on strength above ${entry.toFixed(0)}. ` +
-      `${narrow ? "Narrow CPR suggests trend-day potential. " : ""}Trail to breakeven once Target 1 is hit.`);
+    // The nearest resistances above the entry. Past the last one, nothing is left to aim for.
+    const [target1 = levels.r3, target2 = target1] = [levels.r1, levels.r2, levels.r3].filter((l) => l > entry);
+    plan = buildPlanNumbers("LONG", idx, lot, entry, stop, target1, target2,
+      `Buy ${idx.derivative} futures, or a call option near the current price, only while the price is above ${fmt(entry, 0)}. ${after}`);
   } else if (bias === "bearish") {
     const entry = round(Math.min(last, levels.orLow ?? last));
     const stop = round(Math.min(levels.tc, levels.orHigh ?? levels.r1, levels.r1));
-    const target1 = round(entry > levels.s1 ? levels.s1 : levels.s2);
-    const target2 = round(target1 === levels.s1 ? levels.s2 : levels.s3);
-    plan = buildPlanNumbers("SHORT", idx, entry, stop, target1, target2,
-      `Go short ${idx.derivative} futures (or an at-the-money put) on weakness below ${entry.toFixed(0)}. ` +
-      `${narrow ? "Narrow CPR suggests trend-day potential. " : ""}Trail to breakeven once Target 1 is hit.`);
+    const [target1 = levels.s3, target2 = target1] = [levels.s1, levels.s2, levels.s3].filter((l) => l < entry);
+    plan = buildPlanNumbers("SHORT", idx, lot, entry, stop, target1, target2,
+      `Sell ${idx.derivative} futures, or buy a put option near the current price, only while the price is below ${fmt(entry, 0)}. ${after}`);
   } else {
-    // Range framework: long off S1, short off R1, until a CPR breakout.
+    // No side yet: entry and stop hold the two edges of the middle band.
     const entry = round(levels.tc);
     const stop = round(levels.bc);
-    plan = buildPlanNumbers("WAIT", idx, entry, stop, round(levels.r1), round(levels.r2),
-      `No directional edge inside the CPR. Wait for a 5-min close above ${levels.tc.toFixed(0)} (then long toward R1) ` +
-      `or below ${levels.bc.toFixed(0)} (then short toward S1). Avoid trading inside the band.`);
+    plan = buildPlanNumbers("WAIT", idx, lot, entry, stop, levels.r1, levels.r2,
+      `The rules call a buy when a five minute bar closes above ${fmt(levels.tc, 0)}, with resistance 1 as the first target. ` +
+      `They call a sell when a bar closes below ${fmt(levels.bc, 0)}, with support 1 as the first target. ` +
+      "The average of the last 20 bars has to agree. Until then, there is no trade.");
   }
 
   return {
@@ -145,7 +153,7 @@ export async function buildIntradayAnalysis(key: string): Promise<IntradayAnalys
     label: idx.label,
     derivative: idx.derivative,
     last: round(last),
-    changePercent: round(((last - prevCloseForChange) / prevCloseForChange) * 100),
+    changePercent: round((last / previousClose - 1) * 100),
     marketOpen,
     basisSession: { date: basis.date, high: round(bHigh), low: round(bLow), close: round(bClose) },
     levels,
@@ -160,6 +168,7 @@ export async function buildIntradayAnalysis(key: string): Promise<IntradayAnalys
 function buildPlanNumbers(
   direction: TradePlan["direction"],
   idx: TradeableIndex,
+  lotSize: number,
   entry: number,
   stop: number,
   target1: number,
@@ -173,11 +182,11 @@ function buildPlanNumbers(
     direction,
     instrument:
       direction === "LONG"
-        ? `${idx.derivative} futures (long) or ATM call option`
+        ? `${idx.derivative} futures, or a call option near the current price`
         : direction === "SHORT"
-          ? `${idx.derivative} futures (short) or ATM put option`
-          : `${idx.derivative} futures / options · wait for breakout`,
-    lotSize: idx.lotSize,
+          ? `${idx.derivative} futures, or a put option near the current price`
+          : `${idx.derivative} futures or options, once there is a signal`,
+    lotSize,
     entry,
     stop,
     target1,
@@ -185,9 +194,9 @@ function buildPlanNumbers(
     riskPoints,
     rewardPoints,
     rrRatio: riskPoints > 0 ? round(rewardPoints / riskPoints) : 0,
-    profitAtT1PerLot: round(sign * (target1 - entry) * idx.lotSize),
-    profitAtT2PerLot: round(sign * (target2 - entry) * idx.lotSize),
-    lossAtStopPerLot: round(Math.abs(entry - stop) * idx.lotSize),
+    profitAtT1PerLot: round(sign * (target1 - entry) * lotSize),
+    profitAtT2PerLot: round(sign * (target2 - entry) * lotSize),
+    lossAtStopPerLot: round(Math.abs(entry - stop) * lotSize),
     comment,
   };
 }

@@ -1,36 +1,59 @@
-"use client";
+import { BiggestMoves } from "@/components/market/BiggestMoves";
+import { DayBrief } from "@/components/market/DayBrief";
+import { HeatMap } from "@/components/market/HeatMap";
+import { IndexTable } from "@/components/market/IndexTable";
+import { NewsList } from "@/components/market/NewsList";
+import { NextResults } from "@/components/market/NextResults";
+import { SectorTable } from "@/components/market/SectorTable";
+import { TodayHero } from "@/components/market/TodayHero";
+import { TrendTable } from "@/components/market/TrendTable";
+import { WatchTable } from "@/components/market/WatchTable";
+import { WorldMarkets } from "@/components/market/WorldMarkets";
 
-import { DashboardMasthead } from "@/components/dashboard/DashboardMasthead";
-import { Heatmap } from "@/components/dashboard/Heatmap";
-import { IndicesGrid } from "@/components/dashboard/IndicesGrid";
-import { MarketMoodBand } from "@/components/dashboard/MarketMoodBand";
-import { MarketPulse } from "@/components/dashboard/MarketPulse";
-import { MoversPanel } from "@/components/dashboard/MoversPanel";
-import { SectorPerformance } from "@/components/dashboard/SectorPerformance";
-import { TopPicksPanel } from "@/components/dashboard/TopPicksPanel";
-import { WatchlistStrip } from "@/components/dashboard/WatchlistStrip";
-
-export default function DashboardPage() {
+export default function TodayPage() {
   return (
-    <div className="space-y-2.5 p-2.5">
-      <DashboardMasthead />
-      {/* Hero: live mood, breadth gauge, macro chips */}
-      <MarketMoodBand />
-      <WatchlistStrip />
-
-      <div className="grid grid-cols-1 items-stretch gap-2 xl:grid-cols-3">
-        <div className="stagger flex flex-col gap-2 xl:col-span-2">
-          <IndicesGrid />
-          <Heatmap />
-          <MoversPanel />
-          <TopPicksPanel />
+    <>
+      <TodayHero />
+      <div className="ground wrap">
+        <DayBrief />
+        <div className="row">
+          <div className="c7">
+            <WatchTable />
+          </div>
+          <div className="c5">
+            <BiggestMoves />
+          </div>
         </div>
-        {/* Right rail; sector bars absorb remaining height so rails align */}
-        <div className="stagger flex min-h-0 flex-col gap-2">
-          <MarketPulse />
-          <SectorPerformance className="min-h-[320px] flex-1" />
+        <div className="row">
+          <div className="c12">
+            <HeatMap />
+          </div>
+        </div>
+        <div className="row">
+          <div className="c4">
+            <SectorTable />
+          </div>
+          <div className="c8">
+            <IndexTable />
+          </div>
+        </div>
+        <div className="row">
+          <div className="c8">
+            <TrendTable />
+          </div>
+          <div className="c4">
+            <NextResults />
+          </div>
+        </div>
+        <div className="row">
+          <div className="c7">
+            <NewsList link />
+          </div>
+          <div className="c5">
+            <WorldMarkets />
+          </div>
         </div>
       </div>
-    </div>
+    </>
   );
 }

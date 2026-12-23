@@ -1,104 +1,85 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import axios from "axios";
+import { Change } from "@/components/ui/change";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn } from "@/lib/utils";
+import { get } from "@/hooks/queries";
+import { direction, fmt, fmtDate, fmtMonth, fmtPct, fmtYear } from "@/lib/format";
+import { r1 } from "@/lib/horizon";
 import type { ReactionsResult } from "@/lib/analysis/reactions";
 
-function useReactions(symbol: string, enabled = true) {
+function useReactions(symbol: string) {
   return useQuery({
     queryKey: ["reactions", symbol],
-    queryFn: async () => {
-      const res = await axios.get<{ ok: boolean; data: ReactionsResult }>(
-        `/api/reactions/${encodeURIComponent(symbol)}`
-      );
-      return res.data.data;
-    },
-    enabled,
+    queryFn: () => get<ReactionsResult>(`/api/reactions/${encodeURIComponent(symbol)}`),
     staleTime: 12 * 60 * 60 * 1000,
     retry: 0,
   });
 }
 
-const fmtMonth = (iso: string) =>
-  new Date(iso).toLocaleDateString("en-IN", { month: "short", year: "2-digit" });
-
-/** How the stock moved across each of its recent earnings prints. */
+/** How the price moved across each of the last results, and how earnings compared with estimates. */
 export function ReactionStrip({ symbol }: { symbol: string }) {
   const { data, isLoading } = useReactions(symbol);
+  if (isLoading) return <Skeleton className="h-40 w-full" />;
+  if (!data?.reactions.length) return null;
 
-  if (isLoading) return <Skeleton className="m-2 h-16" />;
-  if (!data || data.reactions.length === 0) return null;
-
-  const maxAbs = Math.max(...data.reactions.map((r) => Math.abs(r.reactionPct)), 1);
-  const oldestFirst = [...data.reactions].reverse();
+  const n = data.reactions.length;
+  const max = Math.max(1, ...data.reactions.map((r) => Math.abs(r.reactionPct)));
+  const rose = data.reactions.filter((r) => r.reactionPct > 0).length;
+  const s = data.stats;
 
   return (
-    <div className="px-3 py-2">
-      <div className="mb-1 flex flex-wrap items-baseline gap-x-4 gap-y-0.5">
-        <span className="text-[9px] font-semibold uppercase tracking-widest text-primary">
-          Results Reactions · last {data.reactions.length} prints
-        </span>
-        {data.stats && (
-          <span className="num text-[10px] text-muted-foreground">
-            avg{" "}
-            <span className={data.stats.avgPct >= 0 ? "text-bull" : "text-bear"}>
-              {data.stats.avgPct >= 0 ? "+" : ""}
-              {data.stats.avgPct}%
-            </span>{" "}
-            · positive {Math.round(data.stats.positiveRate * 100)}% · typical swing ±
-            {data.stats.avgAbsPct}% · range {data.stats.worstPct}% → +{data.stats.bestPct}%
-          </span>
-        )}
-      </div>
-
-      <div className="flex items-end gap-1.5">
-        {oldestFirst.map((r, i) => {
-          const h = Math.max(4, (Math.abs(r.reactionPct) / maxAbs) * 36);
-          const up = r.reactionPct >= 0;
+    <div>
+      <h3>After each set of results</h3>
+      {s && (
+        <p className="hint mt-2">
+          The price rose {rose} of {n} times. The usual move was {fmt(s.avgAbsPct, 1)}% either way, from{" "}
+          {fmtPct(s.worstPct, true, 1)} at worst to {fmtPct(s.bestPct, true, 1)} at best.
+        </p>
+      )}
+      <div className="react" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 72px))` }}>
+        {[...data.reactions].reverse().map((r, i) => {
+          const d = direction(r.reactionPct);
+          const size = `${r1((Math.abs(r.reactionPct) / max) * 50)}%`;
           return (
-            <div
-              key={`${r.date}-${i}`}
-              className="group flex flex-col items-center"
-              title={`${r.date}: ${up ? "+" : ""}${r.reactionPct}% across the print (₹${r.prevClose} → ₹${r.postClose})`}
-            >
-              <span
-                className={cn("num text-[8.5px] leading-none", up ? "text-bull" : "text-bear")}
-              >
-                {up ? "+" : ""}
-                {r.reactionPct}
+            <div key={`${r.date}-${i}`} title={`${fmtDate(r.date)}: from ${fmt(r.prevClose)} to ${fmt(r.postClose)}`}>
+              <span className={d}>{fmtPct(r.reactionPct, true, 1)}</span>
+              <i>
+                <i className={d} style={r.reactionPct >= 0 ? { bottom: "50%", height: size } : { top: "50%", height: size }} />
+              </i>
+              <span className="cap">
+                {fmtMonth(r.date)} {fmtYear(r.date).slice(2)}
               </span>
-              <div className="mt-0.5 flex h-9 w-7 items-end justify-center rounded-sm bg-secondary/50">
-                <div
-                  className={cn("w-3.5 rounded-t-sm", up ? "bg-bull" : "bg-bear")}
-                  style={{ height: `${h}px`, opacity: 0.85 }}
-                />
-              </div>
-              <span className="mt-0.5 text-[8px] text-muted-foreground">{fmtMonth(r.date)}</span>
             </div>
           );
         })}
-
-        {data.surprises.length > 0 && (
-          <div className="num ml-3 border-l border-border/60 pl-3 text-[9.5px] leading-relaxed text-muted-foreground">
-            <div className="text-[8.5px] font-semibold uppercase tracking-widest text-primary/80">
-              EPS vs estimate
-            </div>
-            {data.surprises.slice(0, 4).map((s, i) => (
-              <div key={`${s.quarter}-${i}`}>
-                {s.quarter.slice(0, 7)}: {s.epsActual ?? "n/a"} vs {s.epsEstimate ?? "n/a"}{" "}
-                {s.surprisePercent !== undefined && (
-                  <span className={s.surprisePercent >= 0 ? "text-bull" : "text-bear"}>
-                    ({s.surprisePercent >= 0 ? "beat +" : "miss "}
-                    {s.surprisePercent.toFixed(1)}%)
-                  </span>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
       </div>
+      {data.surprises.length > 0 && (
+        <table className="t keep dense mt-6" style={{ maxWidth: 560 }}>
+          <thead>
+            <tr>
+              <th scope="col">Quarter ending</th>
+              <th scope="col" className="max-[820px]:whitespace-normal">Earnings per share</th>
+              <th scope="col">Expected</th>
+              <th scope="col">Difference</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.surprises.slice(0, 4).map((q, i) => (
+              <tr key={`${q.quarter}-${i}`}>
+                <td>
+                  {fmtMonth(q.quarter)} {fmtYear(q.quarter)}
+                </td>
+                <td>{fmt(q.epsActual ?? undefined)}</td>
+                <td>{fmt(q.epsEstimate ?? undefined)}</td>
+                <td>
+                  <Change value={q.surprisePercent} digits={1} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }

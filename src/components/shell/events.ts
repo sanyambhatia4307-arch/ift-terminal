@@ -1,11 +1,11 @@
-/** Lets any part of the shell (mobile tab bar, sidebar) open the command palette. */
+/** Lets any part of the shell (top row, phone dock) open the search box. */
 export const OPEN_SEARCH_EVENT = "ift:open-search";
 
 export function openSearch() {
   window.dispatchEvent(new Event(OPEN_SEARCH_EVENT));
 }
 
-/** The app scrolls inside <main>, not the window. */
-export function scrollRoot(): HTMLElement | null {
-  return document.querySelector("main");
+/** Smooth unless the reader asked for less motion. */
+export function scrollMode(): ScrollBehavior {
+  return matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 }

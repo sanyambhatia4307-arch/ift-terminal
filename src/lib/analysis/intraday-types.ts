@@ -5,18 +5,37 @@ import type { Candle } from "@/types/market";
 export interface TradeableIndex {
   key: string;
   label: string;
-  symbol: string; // app/Yahoo-resolvable symbol
+  symbol: string;
   derivative: string;
   lotSize: number;
+  /** A change the exchange has announced: the size of the nearest contract from this day on */
+  nextLot?: { from: string; size: number };
 }
 
+/**
+ * Lot sizes were checked on 23 December 2026. In the exchange's futures data,
+ * volume divided by contracts traded gives the lot.
+ */
 export const TRADEABLE_INDICES: TradeableIndex[] = [
-  { key: "NIFTY", label: "NIFTY 50", symbol: "^NSEI", derivative: "NIFTY", lotSize: 75 },
-  { key: "BANKNIFTY", label: "NIFTY BANK", symbol: "^NSEBANK", derivative: "BANKNIFTY", lotSize: 35 },
-  { key: "FINNIFTY", label: "NIFTY FIN SERVICE", symbol: "NIFTY_FIN_SERVICE.NS", derivative: "FINNIFTY", lotSize: 65 },
-  { key: "MIDCPNIFTY", label: "NIFTY MIDCAP SELECT", symbol: "NIFTY_MID_SELECT.NS", derivative: "MIDCPNIFTY", lotSize: 140 },
-  { key: "SENSEX", label: "SENSEX", symbol: "^BSESN", derivative: "SENSEX (BSE)", lotSize: 20 },
+  { key: "NIFTY", label: "NIFTY 50", symbol: "NIFTY 50", derivative: "NIFTY", lotSize: 65 },
+  { key: "BANKNIFTY", label: "NIFTY BANK", symbol: "NIFTY BANK", derivative: "BANKNIFTY", lotSize: 30 },
+  { key: "FINNIFTY", label: "NIFTY FIN SERVICE", symbol: "NIFTY FIN SERVICE", derivative: "FINNIFTY", lotSize: 60 },
+  { key: "MIDCPNIFTY", label: "NIFTY MIDCAP SELECT", symbol: "NIFTY MIDCAP SELECT", derivative: "MIDCPNIFTY", lotSize: 120 },
+  // BSE notice 20260930-58: 25 for contracts that expire from January 2027.
+  {
+    key: "SENSEX",
+    label: "SENSEX",
+    symbol: "SENSEX",
+    derivative: "SENSEX (BSE)",
+    lotSize: 20,
+    nextLot: { from: "2027-01-01", size: 25 },
+  },
 ];
+
+/** The lot of the nearest contract on a day written as 2026-12-23. */
+export function lotOn(idx: TradeableIndex, day: string): number {
+  return idx.nextLot && day >= idx.nextLot.from ? idx.nextLot.size : idx.lotSize;
+}
 
 export interface IntradayLevels {
   pivot: number;

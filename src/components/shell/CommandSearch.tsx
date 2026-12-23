@@ -1,20 +1,16 @@
 "use client";
 
-import { ArrowRight, Clock } from "lucide-react";
+import { Command } from "cmdk";
 import { useRouter } from "next/navigation";
+import { Dialog } from "radix-ui";
 import { useEffect, useMemo, useState } from "react";
-import {
-  CommandDialog,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
 import { OPEN_SEARCH_EVENT } from "@/components/shell/events";
 import { NAV } from "@/components/shell/nav-items";
 import { startRouteProgress } from "@/components/shell/RouteProgress";
-import { useSymbolSearch } from "@/hooks/queries";
+import { Change } from "@/components/ui/change";
+import { Icon } from "@/components/ui/icon";
+import { useIndices, useQuotes, useSymbolSearch } from "@/hooks/queries";
+import { indexLabel, tidyName } from "@/lib/names";
 import { useRecent } from "@/stores/recent";
 
 /** Strip Yahoo suffixes so app routes use bare NSE-style symbols. */
@@ -28,154 +24,203 @@ function isTyping(target: EventTarget | null) {
   return el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName);
 }
 
-/**
- * One palette for everything: jump to any page, reopen a recent stock, or
- * search NSE and BSE. Opens with ⌘K / Ctrl+K, with "/" anywhere outside a
- * text field, or from the mobile tab bar.
- */
-export function CommandSearch({
-  open,
-  onOpenChange,
+function Row({
+  value,
+  name,
+  detail,
+  right,
+  onSelect,
 }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  value: string;
+  name: string;
+  detail?: string;
+  right?: React.ReactNode;
+  onSelect: () => void;
 }) {
+  return (
+    <Command.Item
+      value={value}
+      onSelect={onSelect}
+      className="flex min-h-11 cursor-pointer items-center gap-4 rounded px-3 py-2 data-[selected=true]:bg-lift"
+    >
+      <span className="min-w-0 flex-1 truncate font-medium">
+        {name}
+        {detail && <small className="ml-2 text-[13px] font-normal text-second">{detail}</small>}
+      </span>
+      {right && <span className="shrink-0 text-[14px]">{right}</span>}
+    </Command.Item>
+  );
+}
+
+const GROUP =
+  "[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-[13px] [&_[cmdk-group-heading]]:text-second";
+
+/**
+ * One box for everything: jump to any page, reopen a recent stock, or search
+ * NSE and BSE. Opens with Cmd K or Ctrl K, with "/" anywhere outside a text
+ * field, and from the phone dock.
+ */
+export function CommandSearch() {
   const router = useRouter();
+  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const { data: results, isFetching } = useSymbolSearch(query);
+  const { data: indices } = useIndices();
   const recent = useRecent((s) => s.items);
+  const clearRecent = useRecent((s) => s.clear);
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
+      if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
-        onOpenChange(!open);
-      } else if (e.key === "/" && !open && !isTyping(e.target)) {
+        setOpen((o) => !o);
+      } else if (e.key === "/" && !isTyping(e.target)) {
         e.preventDefault();
-        onOpenChange(true);
+        setOpen(true);
       }
     };
-    const openNow = () => onOpenChange(true);
+    const openNow = () => setOpen(true);
     document.addEventListener("keydown", down);
     window.addEventListener(OPEN_SEARCH_EVENT, openNow);
     return () => {
       document.removeEventListener("keydown", down);
       window.removeEventListener(OPEN_SEARCH_EVENT, openNow);
     };
-  }, [open, onOpenChange]);
+  }, []);
 
   const q = query.trim().toLowerCase();
   const pages = useMemo(
-    () =>
-      q
-        ? NAV.filter((p) => p.label.toLowerCase().includes(q) || p.hint?.toLowerCase().includes(q))
-        : NAV,
+    () => (q ? NAV.filter((p) => `${p.label} ${p.hint}`.toLowerCase().includes(q)) : NAV),
     [q]
   );
   const recentMatches = useMemo(
-    () =>
-      (q
-        ? recent.filter((r) => r.symbol.toLowerCase().includes(q) || r.name?.toLowerCase().includes(q))
-        : recent
-      ).slice(0, 5),
+    () => (q ? recent.filter((r) => `${r.symbol} ${r.name ?? ""}`.toLowerCase().includes(q)) : recent).slice(0, 5),
     [q, recent]
   );
+  const indexMatches = useMemo(
+    () =>
+      q.length < 2
+        ? []
+        : (indices?.all ?? []).filter((i) => `${i.symbol} ${indexLabel(i.symbol)}`.toLowerCase().includes(q)).slice(0, 4),
+    [q, indices]
+  );
+  const { data: quotes } = useQuotes(open ? recentMatches.map((r) => r.symbol) : []);
+  const changeOf = (symbol: string) => quotes?.find((x) => x.symbol === symbol)?.changePercent;
 
   const go = (href: string) => {
-    onOpenChange(false);
+    setOpen(false);
     setQuery("");
-    if (href.split("#")[0] !== location.pathname) startRouteProgress();
+    if (href !== location.pathname) startRouteProgress();
     router.push(href);
   };
 
   return (
-    <CommandDialog
+    <Dialog.Root
       open={open}
       onOpenChange={(o) => {
-        onOpenChange(o);
+        setOpen(o);
         if (!o) setQuery("");
       }}
-      shouldFilter={false}
-      title="Search and jump"
-      description="Search stocks or jump to any page"
     >
-      <CommandInput placeholder="Search a stock, or jump to a page…" value={query} onValueChange={setQuery} />
-      <CommandList className="max-h-[min(440px,60vh)]">
-        <CommandEmpty>
-          {q.length < 2 ? "Type at least 2 characters to search stocks." : isFetching ? "Searching…" : "No matches."}
-        </CommandEmpty>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-[#101d3899] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+        <Dialog.Content
+          aria-describedby={undefined}
+          className="fixed top-3 left-1/2 z-50 w-[calc(100%-1.5rem)] max-w-[620px] -translate-x-1/2 overflow-hidden rounded-lg bg-white text-ink shadow-[0_30px_90px_-20px_#101d3899] outline-none sm:top-[12vh]"
+        >
+          <Dialog.Title className="sr-only">Search a stock, index or page</Dialog.Title>
+          <Command shouldFilter={false} loop label="Search results">
+            <div className="flex items-center gap-3 border-b px-5">
+              <Icon name="search" />
+              <Command.Input
+                value={query}
+                onValueChange={setQuery}
+                placeholder="Search a stock, index or page"
+                className="h-[62px] w-full bg-transparent text-[18px] outline-none"
+              />
+              <Dialog.Close className="grid h-11 w-11 shrink-0 place-items-center sm:hidden" aria-label="Close search">
+                <Icon name="close" />
+              </Dialog.Close>
+            </div>
+            <Command.List className="max-h-[min(460px,62dvh)] overflow-y-auto overscroll-contain p-2">
+              <Command.Empty className="px-3 py-5">
+                {q.length < 2
+                  ? "Type two letters or more to search stocks."
+                  : isFetching
+                    ? "Searching"
+                    : `Nothing matches "${query.trim()}". Try a company name or its NSE symbol.`}
+              </Command.Empty>
 
-        {recentMatches.length > 0 && (
-          <CommandGroup heading="Recent">
-            {recentMatches.map((r) => (
-              <CommandItem
-                key={`recent:${r.symbol}`}
-                value={`recent:${r.symbol}`}
-                onSelect={() => go(`/stock/${encodeURIComponent(r.symbol)}`)}
-                className="flex items-center gap-3"
-              >
-                <Clock className="!h-3.5 !w-3.5 text-muted-foreground" />
-                <span className="num text-xs font-medium text-primary">{r.symbol}</span>
-                <span className="flex-1 truncate text-xs text-muted-foreground">{r.name}</span>
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        )}
-
-        {results && results.length > 0 && (
-          <CommandGroup heading="Stocks and indices">
-            {results.map((r) => (
-              <CommandItem
-                key={`sec:${r.symbol}`}
-                value={`sec:${r.symbol}`}
-                onSelect={() => go(`/stock/${encodeURIComponent(toAppSymbol(r.symbol))}`)}
-                className="flex items-center gap-3"
-              >
-                <span className="num text-xs font-medium text-primary">{toAppSymbol(r.symbol)}</span>
-                <span className="flex-1 truncate text-xs">{r.name}</span>
-                <span className="text-[10px] text-muted-foreground">{r.exchange}</span>
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        )}
-
-        {pages.length > 0 && (
-          <CommandGroup heading={q ? "Pages" : "Go to"}>
-            {pages.map((p) => {
-              const Icon = p.icon;
-              return (
-                <CommandItem
-                  key={`page:${p.href}`}
-                  value={`page:${p.href}`}
-                  onSelect={() => go(p.href)}
-                  className="group flex items-center gap-3"
+              {recentMatches.length > 0 && (
+                <Command.Group
+                  className={GROUP}
+                  heading={
+                    <span className="flex justify-between">
+                      Recent
+                      <button
+                        type="button"
+                        aria-label="Clear recent stocks"
+                        className="underline decoration-[var(--axis)] underline-offset-4 hover:text-ink"
+                        onClick={clearRecent}
+                      >
+                        Clear
+                      </button>
+                    </span>
+                  }
                 >
-                  <Icon className="!h-3.5 !w-3.5 text-muted-foreground group-data-[selected=true]:text-primary" />
-                  <span className="text-xs font-medium">{p.label}</span>
-                  <span className="hidden flex-1 truncate text-[11px] text-muted-foreground sm:block">{p.hint}</span>
-                  <ArrowRight className="ml-auto !h-3 !w-3 text-muted-foreground opacity-0 group-data-[selected=true]:opacity-100" />
-                </CommandItem>
-              );
-            })}
-          </CommandGroup>
-        )}
-      </CommandList>
-      <div className="num hidden items-center gap-4 border-t border-border px-3 py-2 text-[10px] text-muted-foreground sm:flex">
-        <span>
-          <kbd className="rounded-sm border border-border px-1">↑</kbd>{" "}
-          <kbd className="rounded-sm border border-border px-1">↓</kbd> move
-        </span>
-        <span>
-          <kbd className="rounded-sm border border-border px-1">↵</kbd> open
-        </span>
-        <span>
-          <kbd className="rounded-sm border border-border px-1">esc</kbd> close
-        </span>
-        <span className="ml-auto">
-          <kbd className="rounded-sm border border-border px-1">/</kbd> or{" "}
-          <kbd className="rounded-sm border border-border px-1">⌘K</kbd> opens this anywhere
-        </span>
-      </div>
-    </CommandDialog>
+                  {recentMatches.map((r) => {
+                    const name = r.name ? tidyName(r.name, r.symbol) : indexLabel(r.symbol);
+                    const c = changeOf(r.symbol);
+                    return (
+                      <Row
+                        key={r.symbol}
+                        value={`recent:${r.symbol}`}
+                        name={name}
+                        detail={name === r.symbol ? undefined : r.symbol}
+                        right={c !== undefined ? <Change value={c} /> : undefined}
+                        onSelect={() => go(`/stock/${encodeURIComponent(r.symbol)}`)}
+                      />
+                    );
+                  })}
+                </Command.Group>
+              )}
+
+              {(indexMatches.length > 0 || (results && results.length > 0)) && (
+                <Command.Group className={GROUP} heading="Stocks and indices">
+                  {indexMatches.map((i) => (
+                    <Row
+                      key={i.symbol}
+                      value={`index:${i.symbol}`}
+                      name={indexLabel(i.symbol)}
+                      detail="Index"
+                      right={<Change value={i.changePercent} />}
+                      onSelect={() => go(`/stock/${encodeURIComponent(i.symbol)}`)}
+                    />
+                  ))}
+                  {results?.map((r) => (
+                    <Row
+                      key={r.symbol}
+                      value={`stock:${r.symbol}`}
+                      name={tidyName(r.name, toAppSymbol(r.symbol))}
+                      detail={toAppSymbol(r.symbol)}
+                      right={<span className="text-[13px] text-second">{r.exchange}</span>}
+                      onSelect={() => go(`/stock/${encodeURIComponent(toAppSymbol(r.symbol))}`)}
+                    />
+                  ))}
+                </Command.Group>
+              )}
+
+              {pages.length > 0 && (
+                <Command.Group className={GROUP} heading="Pages">
+                  {pages.map((p) => (
+                    <Row key={p.href} value={`page:${p.href}`} name={p.label} detail={p.hint} onSelect={() => go(p.href)} />
+                  ))}
+                </Command.Group>
+              )}
+            </Command.List>
+          </Command>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

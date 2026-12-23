@@ -1,35 +1,31 @@
 import { cached } from "@/lib/cache";
-import { getChart } from "@/lib/market";
+import { getChart, getFundamentals } from "@/lib/market";
+import type { FundamentalsData } from "@/types/market";
 
 /**
- * Portfolio risk math computed from price history rather than trusted from a
- * vendor field. Beta is a 1-year daily-return regression against the NIFTY 50,
- * which is the benchmark Indian investors actually measure against (Yahoo's
- * vendor beta for .NS names is sparse and benchmark-inconsistent).
+ * Beta worked out from a year of daily returns against the Nifty 50. The one
+ * Yahoo publishes for Indian shares is far too low (0.15 for Reliance, 0.02
+ * for Infosys), so this one is used on every page.
  */
 
-const MARKET = "^NSEI";
+const MARKET = "NIFTY 50";
 
-async function dailyReturns(symbol: string): Promise<Map<number, number>> {
-  const chart = await getChart(symbol, "1y", "1d");
-  const c = chart.candles.filter((x) => x.close > 0);
-  const out = new Map<number, number>();
-  for (let i = 1; i < c.length; i++) out.set(c[i].time, c[i].close / c[i - 1].close - 1);
-  return out;
+/** Closes by calendar day in India. Returns run over the days both series have, so a lost day cannot skew them. */
+async function dailyCloses(symbol: string): Promise<Map<number, number>> {
+  const { candles } = await getChart(symbol, "1y", "1d");
+  return new Map(candles.filter((c) => c.close > 0).map((c) => [Math.floor((c.time + 19_800) / 86_400), c.close]));
 }
 
-/** 1y daily-return beta vs the NIFTY 50; null when history is too thin. */
+/** Null when the history is too short. */
 export function getBeta(symbol: string): Promise<number | null> {
-  return cached(`beta:${symbol}`, 6 * 60 * 60 * 1000, async () => {
-    const [stock, mkt] = await Promise.all([dailyReturns(symbol), dailyReturns(MARKET)]);
+  return cached(`beta:v2:${symbol}`, 6 * 60 * 60 * 1000, async () => {
+    const [stock, market] = await Promise.all([dailyCloses(symbol), dailyCloses(MARKET)]);
+    const days = [...stock.keys()].filter((d) => market.has(d)).sort((a, b) => a - b);
     const xs: number[] = [];
     const ys: number[] = [];
-    for (const [t, r] of stock) {
-      const m = mkt.get(t);
-      if (m !== undefined) {
-        xs.push(m);
-        ys.push(r);
-      }
+    for (let i = 1; i < days.length; i++) {
+      xs.push(market.get(days[i])! / market.get(days[i - 1])! - 1);
+      ys.push(stock.get(days[i])! / stock.get(days[i - 1])! - 1);
     }
     if (xs.length < 60) return null;
     const mean = (a: number[]) => a.reduce((s, v) => s + v, 0) / a.length;
@@ -44,6 +40,12 @@ export function getBeta(symbol: string): Promise<number | null> {
     if (varx === 0) return null;
     return Math.round((cov / varx) * 100) / 100;
   });
+}
+
+/** Company figures with this beta in place of the published one. */
+export async function getCompany(symbol: string): Promise<FundamentalsData> {
+  const [figures, beta] = await Promise.all([getFundamentals(symbol), getBeta(symbol).catch(() => null)]);
+  return { ...figures, beta: beta ?? undefined };
 }
 
 export async function getBetas(symbols: string[]): Promise<Record<string, number>> {

@@ -1,9 +1,12 @@
 import { cached, firstOf } from "@/lib/cache";
+import { INDEX_YAHOO } from "@/lib/data/index-symbols";
 import { NIFTY50 } from "@/lib/data/nifty50";
+import { mapPool } from "@/lib/pool";
 import { aggregatedNews } from "@/lib/sources/news";
 import {
   nseAllIndices,
   nseIndexConstituents,
+  nseIndexHistory,
   nseMarketStatus,
   nseOptionChain,
   nseShareholding,
@@ -18,6 +21,7 @@ import {
   yahooSearch,
 } from "@/lib/sources/yahoo";
 import type {
+  Candle,
   ChartResult,
   EstimatesData,
   FinancialsData,
@@ -32,7 +36,7 @@ import type {
   StockQuote,
 } from "@/types/market";
 
-/** Headline indices shown in the dashboard grid and ticker. */
+/** Indices at the top of the lists on Today. */
 const HEADLINE_INDICES = [
   "NIFTY 50",
   "NIFTY BANK",
@@ -79,41 +83,26 @@ async function indicesFromNse(): Promise<IndicesPayload> {
   return { source: "nse", asOf: Date.now(), headline, sectors, all };
 }
 
+/** Without the exchange there are no valuation figures and no smaller indices, but every index we show elsewhere is here. */
 async function indicesFromYahoo(): Promise<IndicesPayload> {
-  const symbols: Array<[string, string]> = [
-    ["^NSEI", "NIFTY 50"],
-    ["^NSEBANK", "NIFTY BANK"],
-    ["^BSESN", "SENSEX"],
-    ["^CNXIT", "NIFTY IT"],
-    ["^CNXAUTO", "NIFTY AUTO"],
-    ["^CNXPHARMA", "NIFTY PHARMA"],
-    ["^CNXFMCG", "NIFTY FMCG"],
-    ["^CNXMETAL", "NIFTY METAL"],
-  ];
-  const quotes = await yahooQuotes(symbols.map(([s]) => s));
-  const named = quotes.map((q) => {
-    const name = symbols.find(([s]) => s === q.symbol)?.[1] ?? q.name;
-    return {
-      symbol: name,
-      name,
-      last: q.last,
-      change: q.change,
-      changePercent: q.changePercent,
-      previousClose: q.previousClose,
-      high: q.high,
-      low: q.low,
-      yearHigh: q.yearHigh,
-      yearLow: q.yearLow,
-    } satisfies IndexQuote;
-  });
-  if (named.length === 0) throw new Error("Yahoo indices empty");
-  return {
-    source: "yahoo",
-    asOf: Date.now(),
-    headline: named.slice(0, 3),
-    sectors: named.slice(3),
-    all: named,
-  };
+  const wanted = [...new Set([...HEADLINE_INDICES, "SENSEX", ...SECTOR_INDICES, ...Object.keys(INDEX_YAHOO)])].filter(
+    (s) => s !== "NIFTY MIDCAP SELECT"
+  );
+  const all: IndexQuote[] = (await yahooQuotes(wanted)).map((q) => ({
+    symbol: q.symbol,
+    name: q.symbol,
+    last: q.last,
+    change: q.change,
+    changePercent: q.changePercent,
+    previousClose: q.previousClose,
+    high: q.high,
+    low: q.low,
+    yearHigh: q.yearHigh,
+    yearLow: q.yearLow,
+  }));
+  if (!all.some((i) => i.symbol === "NIFTY 50")) throw new Error("Yahoo indices empty");
+  const pick = (list: string[]) => list.map((s) => all.find((i) => i.symbol === s)).filter((i): i is IndexQuote => !!i);
+  return { source: "yahoo", asOf: Date.now(), headline: pick(HEADLINE_INDICES), sectors: pick(SECTOR_INDICES), all };
 }
 
 export function getIndices(): Promise<IndicesPayload> {
@@ -189,14 +178,51 @@ export function getMovers(): Promise<MoversResult> {
   );
 }
 
+const HISTORY_DAYS: Record<string, number> = { "1mo": 31, "3mo": 92, "6mo": 184, "1y": 366 };
+
+/** The calendar day in India, as a count of days. */
+const dayOf = (time: number) => Math.floor((time + 19_800) / 86_400);
+
+/** The last two weeks from the exchange. A slow or failed call counts as nothing to add, for an hour. */
+function recentDays(index: string): Promise<Candle[]> {
+  return cached(`recent-days:${index}`, 60 * 60 * 1000, async () => {
+    const name = (await getIndices().catch(() => null))?.all.find((i) => i.symbol === index)?.name ?? index;
+    return Promise.race([
+      nseIndexHistory(name, 18).catch(() => []),
+      new Promise<Candle[]>((done) => setTimeout(() => done([]), 5_000)),
+    ]);
+  });
+}
+
+/** Yahoo at times loses a day for every index at once. A recent weekday without a candle is looked up at the exchange. */
+async function fillMissingDays(index: string, candles: Candle[]): Promise<Candle[]> {
+  const recent = candles.slice(-9);
+  const have = new Set(recent.map((c) => dayOf(c.time)));
+  const missing = new Set<number>();
+  for (let d = dayOf(recent[0].time); d < dayOf(recent[recent.length - 1].time); d++) {
+    const weekday = (d + 4) % 7; // day 0 was a Thursday
+    if (weekday > 0 && weekday < 6 && !have.has(d)) missing.add(d);
+  }
+  if (!missing.size) return candles;
+  const found = (await recentDays(index)).filter((c) => missing.has(dayOf(c.time)));
+  return found.length ? [...candles, ...found].sort((a, b) => a.time - b.time) : candles;
+}
+
 export function getChart(
   symbol: string,
   range: string,
   interval: string
 ): Promise<ChartResult> {
-  return cached(`chart:${symbol}:${range}:${interval}`, 60_000, () =>
-    yahooChart(symbol, range, interval)
-  );
+  return cached(`chart:${symbol}:${range}:${interval}`, 60_000, async () => {
+    const chart = await yahooChart(symbol, range, interval);
+    const days = HISTORY_DAYS[range];
+    if (interval !== "1d" || !days || !/^(NIFTY |INDIA VIX$)/.test(symbol)) return chart;
+    if (chart.candles.length >= 10) return { ...chart, candles: await fillMissingDays(symbol, chart.candles) };
+    // Yahoo keeps no history for this index (Nifty Media, at the time of writing), so the exchange fills it in.
+    const past = await nseIndexHistory(symbol, days).catch(() => []);
+    const end = past[past.length - 1]?.time ?? 0;
+    return { ...chart, candles: [...past, ...chart.candles.filter((c) => c.time - end > 43_200)] };
+  });
 }
 
 export function getQuote(symbol: string): Promise<StockQuote> {
@@ -214,8 +240,20 @@ export function getFundamentals(symbol: string): Promise<FundamentalsData> {
   );
 }
 
+/** Market value per symbol, in rupees. The quote feed does not carry it. */
+export function getMarketCaps(symbols: string[]): Promise<Record<string, number>> {
+  return cached(`caps:${[...symbols].sort().join(",")}`, 6 * 60 * 60 * 1000, async () => {
+    const caps = await mapPool(symbols, 8, (s) =>
+      getFundamentals(s)
+        .then((f) => f.marketCap)
+        .catch(() => undefined)
+    );
+    return Object.fromEntries(symbols.flatMap((s, i) => (caps[i] ? [[s, caps[i]]] : [])));
+  });
+}
+
 export function getFinancials(symbol: string): Promise<FinancialsData> {
-  return cached(`financials:${symbol}`, 24 * 60 * 60 * 1000, () =>
+  return cached(`financials:v2:${symbol}`, 24 * 60 * 60 * 1000, () =>
     yahooFinancials(symbol)
   );
 }
@@ -237,7 +275,7 @@ export function getShareholding(symbol: string): Promise<ShareholdingData> {
 }
 
 export function getNews(query?: string): Promise<NewsItem[]> {
-  return cached(`news:${query ?? "_market"}`, 5 * 60 * 1000, () =>
+  return cached(`news:v2:${query ?? "_market"}`, 5 * 60 * 1000, () =>
     aggregatedNews(query)
   );
 }

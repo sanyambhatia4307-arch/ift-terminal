@@ -1,9 +1,11 @@
+import { INDEX_YAHOO } from "@/lib/data/index-symbols";
 import YahooFinance from "yahoo-finance2";
 import type {
   ChartResult,
   EstimatePeriod,
   EstimatesData,
   FinancialsData,
+  FinancialQuarter,
   FinancialYear,
   FundamentalsData,
   SearchResult,
@@ -20,30 +22,7 @@ export function toYahooSymbol(symbol: string): string {
   // Already-Yahoo forms: indices (^), suffixed (.NS/.BO), futures (=F),
   // FX (=X) and crypto pairs (-USD) pass through untouched.
   if (s.startsWith("^") || s.includes(".") || s.includes("=") || s.endsWith("-USD")) return s;
-  const indexMap: Record<string, string> = {
-    "NIFTY 50": "^NSEI",
-    "NIFTY BANK": "^NSEBANK",
-    "NIFTY NEXT 50": "^NSMIDCP",
-    "NIFTY 100": "^CNX100",
-    "NIFTY 200": "^CNX200",
-    "NIFTY 500": "^CRSLDX",
-    "NIFTY MIDCAP 100": "NIFTY_MIDCAP_100.NS",
-    "NIFTY SMLCAP 100": "^CNXSC",
-    "NIFTY IT": "^CNXIT",
-    "NIFTY FIN SERVICE": "NIFTY_FIN_SERVICE.NS",
-    "NIFTY AUTO": "^CNXAUTO",
-    "NIFTY PHARMA": "^CNXPHARMA",
-    "NIFTY FMCG": "^CNXFMCG",
-    "NIFTY METAL": "^CNXMETAL",
-    "NIFTY REALTY": "^CNXREALTY",
-    "NIFTY ENERGY": "^CNXENERGY",
-    "NIFTY PSU BANK": "^CNXPSUBANK",
-    "NIFTY MEDIA": "^CNXMEDIA",
-    "NIFTY MIDCAP SELECT": "NIFTY_MID_SELECT.NS",
-    "INDIA VIX": "^INDIAVIX",
-    SENSEX: "^BSESN",
-  };
-  return indexMap[s] ?? `${s}.NS`;
+  return INDEX_YAHOO[s] ?? `${s}.NS`;
 }
 
 interface YChart {
@@ -55,6 +34,9 @@ interface YChart {
         regularMarketPrice: number;
         chartPreviousClose?: number;
         previousClose?: number;
+        /** Today's change in percent, and in points */
+        regularMarketChangePercent?: number;
+        fulldayChange?: number;
         regularMarketTime?: number;
         longName?: string;
         shortName?: string;
@@ -101,6 +83,23 @@ async function fetchChart(
   return result;
 }
 
+type ChartMeta = YChart["chart"]["result"][0]["meta"];
+
+/**
+ * The close before the latest session. When Yahoo has lost a day it still gives
+ * the right change but an older close (on 23 Dec 2026 every Indian index was
+ * measured from the 18th), so the two are checked against each other.
+ */
+function previousCloseOf(m: ChartMeta): number | undefined {
+  const given = m.chartPreviousClose ?? m.previousClose;
+  if (m.regularMarketChangePercent === undefined) return given;
+  const implied = m.regularMarketPrice / (1 + m.regularMarketChangePercent / 100);
+  const fits = (n: number | undefined): n is number => !!n && Math.abs(n / implied - 1) < 0.0005;
+  if (fits(given)) return given;
+  const byPoints = m.fulldayChange === undefined ? undefined : m.regularMarketPrice - m.fulldayChange;
+  return fits(byPoints) ? byPoints : implied;
+}
+
 export async function yahooChart(
   symbol: string,
   range = "1y",
@@ -128,17 +127,18 @@ export async function yahooChart(
     currency: result.meta.currency,
     range,
     interval,
-    previousClose: result.meta.chartPreviousClose ?? result.meta.previousClose,
+    previousClose:
+      range === "1d" ? previousCloseOf(result.meta) : result.meta.chartPreviousClose ?? result.meta.previousClose,
     candles,
   };
 }
 
-/** Quote built from the chart meta · works without crumb auth. */
+/** Quote built from the chart meta, which works without a crumb. */
 export async function yahooQuoteLite(symbol: string): Promise<StockQuote> {
   const ySym = toYahooSymbol(symbol);
   const result = await fetchChart(ySym, "1d", "5m");
   const m = result.meta;
-  const prev = m.chartPreviousClose ?? m.previousClose ?? m.regularMarketPrice;
+  const prev = previousCloseOf(m) ?? m.regularMarketPrice;
   return {
     symbol,
     name: m.longName ?? m.shortName ?? symbol,
@@ -188,7 +188,7 @@ export async function yahooSearch(q: string): Promise<SearchResult[]> {
       exchange: r.exchDisp ?? r.exchange,
       type: r.quoteType,
     }));
-  // Indian listings first · this is an Indian markets terminal.
+  // Indian listings first: this is an Indian markets terminal.
   return results.sort((a, b) => {
     const ai = a.symbol.endsWith(".NS") || a.symbol.endsWith(".BO") ? 0 : 1;
     const bi = b.symbol.endsWith(".NS") || b.symbol.endsWith(".BO") ? 0 : 1;
@@ -233,24 +233,33 @@ export async function yahooEarningsDates(
  */
 export async function yahooFinancials(symbol: string): Promise<FinancialsData> {
   const ySym = toYahooSymbol(symbol);
-  const since = new Date();
-  since.setFullYear(since.getFullYear() - 6);
-  const rows = (await yf.fundamentalsTimeSeries(ySym, {
-    period1: since.toISOString().slice(0, 10),
-    type: "annual",
-    module: "all",
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const statements = (type: "annual" | "quarterly", module: string, back: number): Promise<Array<Record<string, any>>> => {
+    const since = new Date();
+    since.setFullYear(since.getFullYear() - back);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } as any)) as Array<Record<string, any>>;
+    return yf.fundamentalsTimeSeries(ySym, { period1: since.toISOString().slice(0, 10), type, module } as any, {
+      validateResult: false,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any) as any;
+  };
+  const [rows, recent] = await Promise.all([
+    statements("annual", "all", 6),
+    // Yahoo's own chart of quarters mixes group and company-only figures, so these come from the statements.
+    statements("quarterly", "financials", 2).catch(() => []),
+  ]);
 
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+  // The feed stopped sending totalRevenue for NSE names; operatingRevenue is the same line.
+  const revenueOf = (r: Record<string, unknown>) => num(r.totalRevenue) ?? num(r.operatingRevenue);
   const pctOf = (a?: number, b?: number) => (a != null && b != null && b !== 0 ? (a / b) * 100 : undefined);
 
   const years: FinancialYear[] = (rows ?? [])
-    .filter((r) => num(r.totalRevenue) != null && r.date)
+    .filter((r) => revenueOf(r) != null && r.date)
     .map((r) => {
       const date = new Date(r.date).toISOString().slice(0, 10);
       const y = new Date(r.date).getUTCFullYear();
-      const revenue = num(r.totalRevenue);
+      const revenue = revenueOf(r);
       const ebit = num(r.EBIT) ?? num(r.operatingIncome);
       const netIncome = num(r.netIncome) ?? num(r.netIncomeCommonStockholders);
       const totalAssets = num(r.totalAssets);
@@ -282,6 +291,16 @@ export async function yahooFinancials(symbol: string): Promise<FinancialsData> {
     })
     .sort((a, b) => a.date.localeCompare(b.date));
 
+  const quarters: FinancialQuarter[] = (recent ?? [])
+    .map((r) => ({
+      date: r.date ? new Date(r.date).toISOString().slice(0, 10) : "",
+      revenue: revenueOf(r),
+      netIncome: num(r.netIncome) ?? num(r.netIncomeCommonStockholders),
+    }))
+    .filter((q) => q.date && (q.revenue != null || q.netIncome != null))
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(-5);
+
   const cagr = (pick: (y: FinancialYear) => number | undefined) => {
     const series = years.map(pick).filter((x): x is number => x != null && x > 0);
     if (series.length < 2) return undefined;
@@ -293,6 +312,7 @@ export async function yahooFinancials(symbol: string): Promise<FinancialsData> {
   return {
     symbol,
     years,
+    quarters,
     revenueCagr: cagr((y) => y.revenue),
     earningsCagr: cagr((y) => y.netIncome),
     latestRoce: latest?.roce,
@@ -335,18 +355,23 @@ export async function yahooEstimates(symbol: string): Promise<EstimatesData> {
   return { symbol, current, next, netRevision30, revisionTrend };
 }
 
+/** One odd field, such as a quarter without an estimate, fails the library's check of the whole answer. The rest is still good. */
+async function companySummary(ySym: string) {
+  const ask = () =>
+    yf.quoteSummary(ySym, {
+      modules: ["summaryProfile", "summaryDetail", "defaultKeyStatistics", "financialData", "price", "earnings"],
+    });
+  try {
+    return await ask();
+  } catch (e) {
+    const partial = e instanceof Error && e.name === "FailedYahooValidationError" && "result" in e && e.result;
+    if (partial) return partial as Awaited<ReturnType<typeof ask>>;
+    throw e;
+  }
+}
+
 export async function yahooFundamentals(symbol: string): Promise<FundamentalsData> {
-  const ySym = toYahooSymbol(symbol);
-  const r = await yf.quoteSummary(ySym, {
-    modules: [
-      "summaryProfile",
-      "summaryDetail",
-      "defaultKeyStatistics",
-      "financialData",
-      "price",
-      "earnings",
-    ],
-  });
+  const r = await companySummary(toYahooSymbol(symbol));
   const sd = r.summaryDetail;
   const ks = r.defaultKeyStatistics;
   const fd = r.financialData;
@@ -387,15 +412,6 @@ export async function yahooFundamentals(symbol: string): Promise<FundamentalsDat
     targetMeanPrice: fd?.targetMeanPrice,
     recommendationKey: fd?.recommendationKey,
     numberOfAnalysts: fd?.numberOfAnalystOpinions,
-    quarterlyResults: r.earnings?.financialsChart?.quarterly?.map((q) => ({
-      period: String(q.date),
-      revenue: q.revenue ?? undefined,
-      earnings: q.earnings ?? undefined,
-    })),
-    yearlyResults: r.earnings?.financialsChart?.yearly?.map((y) => ({
-      period: String(y.date),
-      revenue: typeof y.revenue === "number" ? y.revenue : undefined,
-      earnings: typeof y.earnings === "number" ? y.earnings : undefined,
-    })),
+    financialCurrency: fd?.financialCurrency ?? undefined,
   };
 }

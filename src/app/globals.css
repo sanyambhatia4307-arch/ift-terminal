@@ -1,37 +1,127 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "./horizon.css" layer(components);
 
 @custom-variant dark (&:is(.dark *));
 
-:root {
-  /* Graphite terminal · near-neutral base, one amber accent, paper-white type */
-  --background: oklch(0.155 0.005 255);
-  --foreground: oklch(0.945 0.006 85);
-  --card: oklch(0.188 0.006 255);
-  --card-foreground: oklch(0.945 0.006 85);
-  --popover: oklch(0.2 0.006 255);
-  --popover-foreground: oklch(0.95 0.006 85);
-  --primary: oklch(0.8 0.13 78);
-  --primary-foreground: oklch(0.16 0.01 255);
-  --secondary: oklch(0.222 0.006 255);
-  --secondary-foreground: oklch(0.9 0.006 85);
-  --muted: oklch(0.24 0.006 255);
-  --muted-foreground: oklch(0.665 0.01 255);
-  --accent: oklch(0.265 0.008 255);
-  --accent-foreground: oklch(0.96 0.006 85);
-  --cta: var(--primary);
-  --cta-foreground: var(--primary-foreground);
-  --destructive: oklch(0.64 0.19 25);
-  --destructive-foreground: oklch(0.98 0 0);
-  --border: oklch(0.29 0.007 255);
-  --input: oklch(0.3 0.007 255);
-  --ring: oklch(0.8 0.13 78);
-  --radius: 0.25rem;
+/* The four sky colours are registered so the whole gradient can cross-fade
+   when the session changes from before open to open to closed. */
+@property --s0 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #101d38;
+}
+@property --s1 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #29436b;
+}
+@property --s2 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #5f7698;
+}
+@property --s3 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #d9a48a;
+}
 
-  /* Market semantics */
-  --bull: oklch(0.75 0.15 158);
-  --bear: oklch(0.67 0.19 24);
-  --flat: oklch(0.64 0.01 255);
+:root {
+  /* Pale ground, dark ink. Colour is kept for market direction only. */
+  --ground: #f4f6f8;
+  --lift: #e8ecf1;
+  --ink: #121a2b;
+  --second: #505a70;
+  --quiet: #646d82;
+  --rule: #dfe4ea;
+  --axis: #a9b2c0;
+  --track: #d5dbe3;
+  --bar: #29436b;
+  --field: #8a94a6;
+
+  --up: #0b7a50;
+  --down: #bf343c;
+  --heat-up: #4db387;
+  --heat-down: #dd6f70;
+  --heat-mid: #e0e5eb;
+
+  --cream: #fff3e0;
+  --rimc: #ffe7c2;
+  --sky-up: #9af0c6;
+  --sky-down: #ffb9ac;
+
+  /* Layout */
+  --gut: 48px;
+  --nav: 68px;
+
+  /* Sky when the market is closed (dusk). Day and dawn override these. */
+  --s0: #101d38;
+  --s1: #29436b;
+  --s2: #5f7698;
+  --s3: #d9a48a;
+  --p1: 52%;
+  --p2: 82%;
+  --p3: 98%;
+  transition: --s0 0.7s, --s1 0.7s, --s2 0.7s, --s3 0.7s;
+
+  /* Names used by the shared components */
+  --background: var(--ground);
+  --foreground: var(--ink);
+  --card: #ffffff;
+  --card-foreground: var(--ink);
+  --popover: #ffffff;
+  --popover-foreground: var(--ink);
+  --primary: var(--bar);
+  --primary-foreground: #ffffff;
+  --secondary: var(--lift);
+  --secondary-foreground: var(--ink);
+  --muted: var(--lift);
+  --muted-foreground: var(--second);
+  --accent: var(--lift);
+  --accent-foreground: var(--ink);
+  --destructive: var(--down);
+  --destructive-foreground: #ffffff;
+  --border: var(--rule);
+  --input: var(--field);
+  --ring: #1c5f9f;
+  --radius: 0.25rem;
+  --bull: var(--up);
+  --bear: var(--down);
+  --flat: var(--second);
+}
+
+:root[data-sky="day"] {
+  --s0: #1c5f9f;
+  --s1: #2467a6;
+  --s2: #5d9ed3;
+  --s3: #b9d9ee;
+  --p1: 60%;
+  --p2: 84%;
+  --sky-up: #c9f9e2;
+  --sky-down: #ffe0d9;
+}
+:root[data-sky="dawn"] {
+  --s0: #1c3f52;
+  --s1: #3a6473;
+  --s2: #55808c;
+  --s3: #efd2ab;
+  --p1: 58%;
+  --p2: 78%;
+  --sky-up: #b4f4d5;
+  --sky-down: #ffdcd4;
+}
+
+@media (max-width: 1240px) {
+  :root {
+    --gut: 36px;
+  }
+}
+@media (max-width: 820px) {
+  :root {
+    --gut: 20px;
+    --nav: 56px;
+  }
 }
 
 @theme inline {
@@ -49,8 +139,6 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
-  --color-cta: var(--cta);
-  --color-cta-foreground: var(--cta-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
@@ -59,229 +147,152 @@
   --color-bull: var(--bull);
   --color-bear: var(--bear);
   --color-flat: var(--flat);
-  --radius-sm: calc(var(--radius) - 2px);
+  --color-ink: var(--ink);
+  --color-second: var(--second);
+  --color-lift: var(--lift);
+  --color-rule: var(--rule);
+  --radius-sm: calc(var(--radius) - 1px);
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 2px);
-  --radius-xl: calc(var(--radius) + 6px);
-  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
-  --font-serif: var(--font-instrument-serif), "Iowan Old Style", Georgia, serif;
-  --font-mono: var(--font-plex-mono), ui-monospace, "SF Mono", Menlo, monospace;
+  --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: var(--font-archivo), "Helvetica Neue", Arial, sans-serif;
+  --font-mono: var(--font-archivo), "Helvetica Neue", Arial, sans-serif;
 }
 
-html {
-  color-scheme: dark;
-}
-
-body {
-  /* Flat graphite, lit softly from above */
-  background:
-    radial-gradient(110% 55% at 50% -12%, oklch(0.23 0.02 75 / 0.55), transparent 62%),
-    var(--background);
-  background-attachment: fixed;
-  color: var(--foreground);
-  font-feature-settings: "tnum" 1, "cv05" 1;
-}
-
-
-/* Film grain · breaks digital flatness */
-body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.045'/%3E%3C/svg%3E");
-  background-size: 180px 180px;
-}
-
-
-/* Brand text · solid amber, no rainbow gradient */
-.text-gradient {
-  color: var(--primary);
-}
-
-/* Module-tinted row hovers: panels expose --tone; links inside pick it up */
-.tone-scope a[href]:hover,
-.tone-scope tr.cursor-pointer:hover {
-  background-color: color-mix(in oklab, var(--tone, var(--primary)) 14%, transparent);
-}
-
-/* Dense scrollbars for terminal feel */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: oklch(0.4 0.02 262) transparent;
-}
-
-/* ---- Interaction layer ---- */
-
-/* Gold-tinted text selection */
-::selection {
-  background: color-mix(in oklab, var(--primary) 45%, transparent);
-  color: oklch(0.98 0.005 90);
-}
-
-/* Visible keyboard-focus ring (Tailwind preflight strips outlines) */
-:focus-visible {
-  outline: 2px solid color-mix(in oklab, var(--primary) 75%, transparent);
-  outline-offset: 2px;
-  border-radius: 2px;
-}
-
-/* Tailwind v4 defaults buttons to cursor:default · restore pointer + press physics */
-button:not(:disabled),
-[role="button"]:not([aria-disabled="true"]) {
-  cursor: pointer;
-}
-button:not(:disabled) {
-  transition: transform 0.1s ease-out;
-}
-button:not(:disabled):active {
-  transform: scale(0.97);
-}
-
-/* Row tracking · hovering any data table softly highlights the row being read */
-tbody tr {
-  transition: background-color 0.15s ease-out;
-}
-tbody tr:hover {
-  background-color: color-mix(in oklab, var(--foreground) 4.5%, transparent);
-}
-
-/* Headings avoid orphaned words. In the base layer so utilities such as
-   .truncate can still override it. */
 @layer base {
-  h1,
-  h2,
-  h3 {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    border-color: var(--rule);
+  }
+
+  html {
+    color-scheme: light;
+    scrollbar-color: var(--axis) transparent;
+  }
+
+  body {
+    background: var(--ground);
+    color: var(--ink);
+    font: 400 15px/1.5 var(--font-archivo), "Helvetica Neue", Arial, sans-serif;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Wide headings. In the base layer so utilities can still override them. */
+  h2 {
+    font-size: 30px;
+    line-height: 1.15;
+    font-weight: 500;
+    font-stretch: 118%;
+    letter-spacing: -0.012em;
     text-wrap: balance;
+  }
+  h3 {
+    font-size: 19px;
+    line-height: 1.3;
+    font-weight: 500;
+    font-stretch: 112%;
+    text-wrap: balance;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary {
+    cursor: pointer;
+  }
+
+  ::placeholder {
+    color: var(--quiet);
+    opacity: 1;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+    border-radius: 3px;
+  }
+  .sky :focus-visible,
+  .top:not(.solid) :focus-visible,
+  .foot :focus-visible {
+    outline-color: #fff;
+  }
+
+  ::selection {
+    background: #29436b33;
   }
 }
 
-/* Ticker tape · fade the strip edges and pause on hover to read */
-.ticker-mask {
-  mask-image: linear-gradient(90deg, transparent, black 28px, black calc(100% - 28px), transparent);
-}
-.ticker-mask:hover > div {
-  animation-play-state: paused;
-}
-
-/* Numeric cells */
-.num {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
+@media (max-width: 820px) {
+  @layer base {
+    h2 {
+      font-size: 25px;
+    }
+  }
 }
 
-.text-bull { color: var(--bull); }
-.text-bear { color: var(--bear); }
-
-@keyframes ticker-scroll {
-  0% { transform: translateX(0); }
-  100% { transform: translateX(-50%); }
+@layer utilities {
+  .text-bull {
+    color: var(--up);
+  }
+  .text-bear {
+    color: var(--down);
+  }
+  .wide {
+    font-stretch: 118%;
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
 }
 
-/* ---- Surfaces ---- */
+/* ---------- motion ---------- */
 
-/* Lifted glass panel · faint top highlight + depth shadow on the dark base */
-.surface-panel {
-  background: var(--card);
-  box-shadow:
-    inset 0 1px 0 0 oklch(1 0 0 / 0.035),
-    0 1px 0 0 oklch(0 0 0 / 0.35);
+/* The land rises once, when a page's line first arrives. */
+@keyframes hz-rise {
+  from {
+    transform: translateY(110px);
+  }
 }
 
-/* ---- Motion system ---- */
-
-@keyframes rise-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+@keyframes route-progress {
+  0% {
+    transform: scaleX(0);
+  }
+  30% {
+    transform: scaleX(0.45);
+  }
+  70% {
+    transform: scaleX(0.75);
+  }
+  100% {
+    transform: scaleX(0.9);
+  }
 }
 
-.panel-rise {
-  animation: rise-in 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-/* Staggered entrance for stacked/gridded panels */
-.stagger > *:nth-child(1) { animation-delay: 0ms; }
-.stagger > *:nth-child(2) { animation-delay: 50ms; }
-.stagger > *:nth-child(3) { animation-delay: 100ms; }
-.stagger > *:nth-child(4) { animation-delay: 150ms; }
-.stagger > *:nth-child(5) { animation-delay: 200ms; }
-.stagger > *:nth-child(6) { animation-delay: 250ms; }
-.stagger > *:nth-child(7) { animation-delay: 300ms; }
-.stagger > *:nth-child(8) { animation-delay: 350ms; }
-
-/* Live-data flash on value change */
+/* A value that just changed */
 @keyframes flash-up {
-  0% { background-color: color-mix(in oklab, var(--bull) 40%, transparent); }
-  100% { background-color: transparent; }
+  from {
+    background-color: #0b7a5033;
+  }
 }
 @keyframes flash-down {
-  0% { background-color: color-mix(in oklab, var(--bear) 40%, transparent); }
-  100% { background-color: transparent; }
-}
-.flash-up { animation: flash-up 0.9s ease-out; }
-.flash-down { animation: flash-down 0.9s ease-out; }
-
-/* Subtle interactive lift without layout shift · gold neon edge on hover */
-.hover-glow {
-  transition: border-color 0.2s ease-out, box-shadow 0.2s ease-out;
-}
-.hover-glow:hover {
-  border-color: color-mix(in oklab, var(--primary) 55%, var(--border));
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--primary) 28%, transparent),
-    0 6px 26px -10px color-mix(in oklab, var(--primary) 40%, transparent);
-}
-
-/* Score ring sweep */
-@keyframes ring-sweep {
-  from { stroke-dashoffset: var(--ring-circ); }
-}
-.ring-sweep {
-  animation: ring-sweep 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-/* Pillar bar grow */
-@keyframes bar-grow {
-  from { transform: scaleX(0); }
-}
-.bar-grow {
-  transform-origin: left;
-  animation: bar-grow 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+  from {
+    background-color: #bf343c33;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .panel-rise,
-  .flash-up,
-  .flash-down,
-  .ring-sweep,
-  .bar-grow {
-    animation: none !important;
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
-  [style*="ticker-scroll"] {
-    animation: none !important;
-  }
-}
-
-/* Editorial serif for page mastheads and hero numbers' captions */
-.font-display {
-  font-family: var(--font-serif);
-  font-weight: 400;
-  letter-spacing: -0.01em;
-}
-
-/* Horizontal chip rows that scroll without showing a bar */
-.no-scrollbar {
-  scrollbar-width: none;
-}
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-
-/* Route loading bar */
-@keyframes route-progress {
-  0% { transform: scaleX(0); }
-  30% { transform: scaleX(0.45); }
-  70% { transform: scaleX(0.75); }
-  100% { transform: scaleX(0.9); }
 }

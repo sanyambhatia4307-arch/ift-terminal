@@ -1,1094 +1,1170 @@
-import { Sigma } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Concepts, Examples, Ladder, Note, Part, Rows, ScorePart, Sub } from "@/components/methodology/blocks";
+import { Contents, type ContentsGroup } from "@/components/methodology/Contents";
+import { Glossary } from "@/components/methodology/Glossary";
 import { PageHeader } from "@/components/shell/PageHeader";
-import { Panel } from "@/components/ui/panel";
-import { cn } from "@/lib/utils";
-import { CONCEPTS, CONCEPT_SECTION, EXAMPLES, slug, type Concept, type Example } from "./content";
+import { Bars } from "@/components/ui/bars";
+import { CONCEPTS, EXAMPLES, conceptId } from "./content";
 
 export const metadata: Metadata = {
-  title: "Methodology · IFT",
-  description:
-    "The financial concepts, formulas, thresholds and scoring rules behind every number on the terminal, with worked examples.",
+  title: "Methodology",
+  description: "The financial concepts, formulas and scoring rules behind every number, with worked examples.",
 };
 
-/* ---------- contents ---------- */
-
-const TOC: Array<{ group: string; items: Array<[string, string]> }> = [
+const CONTENTS: ContentsGroup[] = [
   {
-    group: "Foundations",
-    items: [["framework", "Framework at a glance"], ["pipeline", "Data pipeline"], ["indicators", "Technical indicators"]],
-  },
-  {
-    group: "Scoring",
-    items: [["score", "Intelligence Score"], ["screener", "Screener factors"], ["peers", "Peers and sector medians"]],
-  },
-  {
-    group: "Fundamentals",
-    items: [["financials", "Financial statements"], ["estimates", "Analyst estimates"], ["ownership", "Shareholding"]],
-  },
-  { group: "Charts and AI", items: [["patterns", "Chart patterns"], ["scenario", "AI scenario"], ["sentiment", "News sentiment"]] },
-  { group: "Trading", items: [["intraday", "Intraday levels and plan"], ["options", "Options and OI"]] },
-  {
-    group: "Markets and you",
+    label: "Foundations",
     items: [
-      ["rotation", "Sector rotation"],
-      ["market", "Breadth, VIX, flows"],
-      ["portfolio", "Portfolio risk"],
-      ["scans", "Scans and event studies"],
-      ["watchlist", "Watchlist signals"],
+      ["framework", "How it fits together"],
+      ["pipeline", "Where data comes from"],
+      ["indicators", "Technical indicators"],
     ],
   },
-  { group: "Reference", items: [["limits", "Limitations"], ["glossary", "Glossary A to Z"]] },
+  {
+    label: "Scoring",
+    items: [
+      ["score", "The score"],
+      ["screener", "Screener score"],
+      ["peers", "Peers"],
+    ],
+  },
+  {
+    label: "Company accounts",
+    items: [
+      ["financials", "Financial statements"],
+      ["estimates", "Analyst estimates"],
+      ["ownership", "Shareholding"],
+    ],
+  },
+  {
+    label: "Charts and AI",
+    items: [
+      ["patterns", "Chart shapes"],
+      ["scenario", "The next 30 sessions"],
+      ["sentiment", "News sentiment"],
+    ],
+  },
+  {
+    label: "Trading",
+    items: [
+      ["intraday", "Intraday levels"],
+      ["options", "Options"],
+    ],
+  },
+  {
+    label: "Markets and you",
+    items: [
+      ["rotation", "Sector rotation"],
+      ["market", "The market today"],
+      ["portfolio", "Portfolio risk"],
+      ["scans", "Trends and results"],
+      ["watchlist", "Watchlist"],
+    ],
+  },
+  {
+    label: "Reference",
+    items: [
+      ["limits", "Limitations"],
+      ["glossary", "Glossary A to Z"],
+    ],
+  },
 ];
 
-/* ---------- building blocks ---------- */
-
-function Section({
-  id,
-  code,
-  title,
-  where,
-  lede,
-  children,
-}: {
-  id: string;
-  code: string;
-  title: string;
-  where?: string;
-  lede?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <div id={id} className="scroll-mt-4">
-      <Panel
-        code={code}
-        title={title}
-        right={where ? <span className="hidden text-[11px] text-muted-foreground sm:inline">{where}</span> : null}
-      >
-        <div className="space-y-4 p-4">
-          {lede && <p className="max-w-3xl text-[13px] leading-relaxed text-foreground/85">{lede}</p>}
-          {children}
-        </div>
-      </Panel>
-    </div>
-  );
-}
-
-function Sub({ children }: { children: React.ReactNode }) {
-  return (
-    <h3 className="flex items-center gap-2 pt-1 text-[12.5px] font-medium text-foreground">
-      <span aria-hidden className="h-px w-3 bg-primary/70" />
-      {children}
-    </h3>
-  );
-}
-
-function Note({ children }: { children: React.ReactNode }) {
-  return <p className="max-w-3xl text-[12px] leading-relaxed text-muted-foreground">{children}</p>;
-}
-
-function Formula({ children }: { children: string }) {
-  return (
-    <pre className="num overflow-x-auto rounded-md border border-border/70 bg-background/60 px-3.5 py-3 text-[11.5px] leading-[1.75] text-foreground/90">
-      {children.trim()}
-    </pre>
-  );
-}
-
-function Defs({ rows }: { rows: Array<[string, string]> }) {
-  return (
-    <dl className="divide-y divide-border/50 rounded-md border border-border/70">
-      {rows.map(([k, v]) => (
-        <div key={k} className="grid grid-cols-1 gap-1 px-3.5 py-2.5 sm:grid-cols-[190px_1fr] sm:gap-5">
-          <dt className="text-[12px] font-medium text-foreground/90">{k}</dt>
-          <dd className="text-[12px] leading-relaxed text-muted-foreground">{v}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-function ConceptCard({ c }: { c: Concept }) {
-  const row = (label: string, text?: string) =>
-    text ? (
-      <p className="mt-1.5 text-[11.5px] leading-relaxed text-muted-foreground">
-        <span className="text-foreground/65">{label} · </span>
-        {text}
-      </p>
-    ) : null;
-  return (
-    <div id={`c-${slug(c.term)}`} className="scroll-mt-4 rounded-md border border-border/70 bg-background/30 px-3.5 py-3">
-      <h4 className="text-[12.5px] font-medium text-foreground">{c.term}</h4>
-      <p className="mt-1 text-[12px] leading-relaxed text-foreground/80">{c.what}</p>
-      {row("Why it matters", c.why)}
-      {row("How to read it", c.read)}
-      {row("Watch out", c.watch)}
-    </div>
-  );
-}
-
-function Concepts({ items, label = "Concepts used" }: { items?: Concept[]; label?: string }) {
-  if (!items?.length) return null;
-  return (
-    <div className="space-y-2.5">
-      <Sub>{label}</Sub>
-      <div className="grid grid-cols-1 gap-2.5 xl:grid-cols-2">
-        {items.map((c) => (
-          <ConceptCard key={c.term} c={c} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function Examples({ items }: { items?: Example[] }) {
-  if (!items?.length) return null;
-  return (
-    <div className="space-y-3">
-      {items.map((e) => (
-        <div key={e.title}>
-          <div className="mb-1.5 flex items-baseline gap-2">
-            <span className="num text-[9.5px] tracking-[0.14em] text-primary">WORKED EXAMPLE</span>
-            <span className="text-[12px] text-foreground/85">{e.title}</span>
-          </div>
-          <Formula>{e.body}</Formula>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-type Step = [string, number];
-
-function scoreTone(score: number, invert?: boolean) {
-  const s = invert ? 100 - score : score;
-  return s >= 66 ? "text-bull" : s >= 45 ? "text-primary" : "text-bear";
-}
-
-function Chip({ cond, score, invert }: { cond: string; score: number; invert?: boolean }) {
-  return (
-    <span className="num inline-flex items-baseline gap-1.5 rounded border border-border/70 bg-background/40 px-2 py-0.5 text-[11px]">
-      <span className="text-muted-foreground">{cond}</span>
-      <span className={cn("font-semibold", scoreTone(score, invert))}>{score}</span>
-    </span>
-  );
-}
-
-/** One scoring input: conditions read left to right, the first match sets the score. */
-function Ladder({
-  label,
-  steps,
-  otherwise,
-  invert,
-}: {
-  label: string;
-  steps: Step[];
-  otherwise?: number;
-  invert?: boolean;
-}) {
-  return (
-    <div className="flex flex-col gap-1.5 border-b border-border/40 py-2 last:border-0 md:flex-row md:items-baseline md:gap-4">
-      <div className="text-[12px] text-muted-foreground md:w-52 md:shrink-0">{label}</div>
-      <div className="flex flex-wrap gap-1.5">
-        {steps.map(([cond, score]) => (
-          <Chip key={cond} cond={cond} score={score} invert={invert} />
-        ))}
-        {otherwise !== undefined && <Chip cond="otherwise" score={otherwise} invert={invert} />}
-      </div>
-    </div>
-  );
-}
-
-function Pillar({
-  name,
-  weight,
-  note,
-  concepts,
-  children,
-}: {
-  name: string;
-  weight: string;
-  note?: string;
-  concepts?: Concept[];
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="space-y-3 rounded-md border border-border/70 bg-background/20 px-3.5 py-3.5">
-      <div>
-        <div className="flex items-baseline justify-between gap-3">
-          <h3 className="font-display text-[22px] leading-none text-foreground">{name}</h3>
-          <span className="num text-[11px] text-primary">weight {weight}</span>
-        </div>
-        {note && <p className="mt-1.5 text-[12px] leading-relaxed text-muted-foreground">{note}</p>}
-      </div>
-      {concepts?.length ? (
-        <div className="grid grid-cols-1 gap-2 xl:grid-cols-2">
-          {concepts.map((c) => (
-            <ConceptCard key={c.term} c={c} />
-          ))}
-        </div>
-      ) : null}
-      <div>
-        <div className="num pb-0.5 text-[9.5px] tracking-[0.14em] text-muted-foreground/70">SCORING RULES</div>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-/* ---------- glossary ---------- */
-
-const GLOSSARY = Object.entries(CONCEPTS)
-  .flatMap(([key, items]) =>
-    items.map((c) => ({
-      term: c.term,
-      short: c.what.split(/(?<=\.)\s/)[0],
-      id: `c-${slug(c.term)}`,
-      section: CONCEPT_SECTION[key],
-    }))
-  )
+const TERMS = Object.values(CONCEPTS)
+  .flat()
+  .map((c) => ({ term: c.term, short: c.what.split(/(?<=\.)\s/)[0], id: conceptId(c) }))
   .sort((a, b) => a.term.localeCompare(b.term, "en", { sensitivity: "base" }));
 
-const GLOSSARY_GROUPS = GLOSSARY.reduce<Array<{ letter: string; items: typeof GLOSSARY }>>((acc, g) => {
-  const letter = /[a-z]/i.test(g.term[0]) ? g.term[0].toUpperCase() : "#";
-  const last = acc[acc.length - 1];
-  if (last && last.letter === letter) last.items.push(g);
-  else acc.push({ letter, items: [g] });
-  return acc;
-}, []);
+const WEIGHTS: Array<[string, number]> = [
+  ["Momentum", 20],
+  ["Valuation", 15],
+  ["Growth", 15],
+  ["Quality", 15],
+  ["Risk", 15],
+  ["Financial strength", 10],
+  ["Sentiment", 10],
+];
 
-/* ---------- page ---------- */
+const SHAPES: Array<[name: string, seen: string, trigger: string, target: string]> = [
+  [
+    "Double top",
+    "The last two swing highs are within 2% of each other and more than 8 bars apart, and the price is below the first",
+    "Close below the neckline, the lowest of the last 3 swing lows",
+    "Neckline − (top − neckline)",
+  ],
+  [
+    "Double bottom",
+    "The same with swing lows, and the price is above the first",
+    "Close above the neckline, the highest of the last 3 swing highs",
+    "Neckline + (neckline − bottom)",
+  ],
+  [
+    "Symmetrical triangle",
+    "The lines converge, the upper one falling and the lower one rising",
+    "Close beyond the line in the direction of the two slopes added together",
+    "Price ± height",
+  ],
+  ["Ascending triangle", "The upper line is flat and the lower one rises", "Close above the upper line", "Upper line + height"],
+  ["Descending triangle", "The upper line falls and the lower one is flat", "Close below the lower line", "Lower line − height"],
+  ["Rising wedge", "The lines converge and both rise", "Close below the lower line", "Price − height"],
+  ["Falling wedge", "The lines converge and both fall", "Close above the upper line", "Price + height"],
+  ["Rising channel", "Both lines rise and do not converge", "Close below the lower line, which ends the channel", "None"],
+  ["Falling channel", "Both lines fall and do not converge", "Close above the upper line, which ends the channel", "None"],
+  ["Sideways range", "Anything else", "Close beyond the nearer edge", "None"],
+];
+
+const page = (href: string, label: string) => (
+  <Link className="link" href={href}>
+    {label}
+  </Link>
+);
 
 export default function MethodologyPage() {
   return (
-    <div className="space-y-3 p-2.5">
+    <>
       <PageHeader
-        icon={Sigma}
-        code="CALC"
         title="Methodology"
-        subtitle={`The financial concepts, formulas and scoring rules behind every number on the terminal, with worked examples. ${GLOSSARY.length} concepts in total, each explained in plain language.`}
+        subtitle={`How every number is worked out: ${TERMS.length} concepts in plain words, the formulas, the scoring rules and worked examples.`}
       />
+      <div className="ground wrap">
+        <div className="row first">
+          <Contents groups={CONTENTS} />
+          <div className="c9">
+            <Part
+              id="framework"
+              title="How it fits together"
+              lede="The app turns free public market data into evidence about Indian stocks, using rules you can read here. It does not tell you what to buy. It shows what the numbers say, how each one was produced, and how far you can trust it."
+            >
+              <Note>
+                Looking for one word? Go to the{" "}
+                <a className="link" href="#glossary">
+                  glossary
+                </a>
+                . Worked examples use made up numbers, run through the real rules.
+              </Note>
+              <Sub>Principles</Sub>
+              <Rows
+                rows={[
+                  [
+                    "Open",
+                    "Every score is a rule written on this page. On a stock page, press any part of the score to see the facts that moved it.",
+                  ],
+                  [
+                    "Relative where it matters",
+                    "Valuation is judged against the stock's own sector, because a fair price for a bank is very different from a fair price for a consumer brand.",
+                  ],
+                  [
+                    "Evidence, not prediction",
+                    "Scores sum up evidence. The projection is a range of possible outcomes. Nothing here is an instruction to buy or sell.",
+                  ],
+                  [
+                    "Honest about gaps",
+                    "Missing data is left out of a score and never guessed. Pages say so plainly when a source cannot be reached.",
+                  ],
+                  [
+                    "Free, public data",
+                    "The NSE, Yahoo Finance, Google News and ET Markets, plus AI models through OpenRouter. No paid market data.",
+                  ],
+                ]}
+              />
+              <Sub>From raw data to a page</Sub>
+              <Rows
+                lift
+                rows={[
+                  [
+                    "1. Raw data",
+                    "Prices and volumes, financial statements, analyst estimates, exchange filings, option chains, institutional flows and news headlines",
+                  ],
+                  [
+                    "2. Building blocks",
+                    "Technical indicators, financial ratios, chart shapes, sentiment, strength against the Nifty and options positions",
+                  ],
+                  ["3. Scores", "The seven part stock score, the four screener factors, peer ranks and sector medians"],
+                  ["4. Pages", "Today, Markets, Rotation, Screener, the stock pages, Intraday, Portfolio and Watchlist"],
+                ]}
+              />
+              <Sub>Five families of concepts</Sub>
+              <Rows
+                rows={[
+                  [
+                    "Valuation",
+                    "What you pay: P/E, P/B, PEG, dividend yield, analyst targets and comparison with the sector.",
+                  ],
+                  [
+                    "Quality and growth",
+                    "What you get: return on capital, return on equity, margins, cash conversion, free cash flow, yearly growth and estimate revisions.",
+                  ],
+                  [
+                    "Price behaviour",
+                    "How the market is voting: moving averages, RSI, MACD, past returns, chart shapes and strength against the Nifty.",
+                  ],
+                  ["Risk", "What can go wrong: volatility, beta, drawdown, debt, concentration and promoters selling."],
+                  [
+                    "Market structure",
+                    "Who holds what: breadth, India VIX, foreign and domestic flows, open interest, the put-call ratio and pivots.",
+                  ],
+                ]}
+              />
+            </Part>
 
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border border-border bg-card px-4 py-2.5 text-[11.5px] text-muted-foreground">
-        <span className="text-foreground/85">Reading this page</span>
-        <span>Scoring ladders read left to right; the first condition that matches sets the score.</span>
-        <span className="num">
-          <span className="text-bull">66+</span> strong · <span className="text-primary">45 to 65</span> neutral ·{" "}
-          <span className="text-bear">below 45</span> weak
-        </span>
-        <span>Worked examples use illustrative numbers run through the real rules.</span>
-      </div>
+            <Part
+              id="pipeline"
+              title="Where data comes from"
+              where="every page"
+              lede="Your browser never asks a market data source directly. Every number is fetched by the app's own server, put into one format, stored for a short time, and only then sent to the page."
+            >
+              <Sub>Concepts</Sub>
+              <Concepts items={CONCEPTS.pipeline} />
+              <Sub>How it works</Sub>
+              <Rows
+                lift
+                rows={[
+                  [
+                    "The route",
+                    "Your browser asks the app's server. The server looks in its store first, then asks the NSE, Yahoo Finance, the news feeds or OpenRouter for AI.",
+                  ],
+                  [
+                    "The store",
+                    "A value is reused until its time is up. After that the old value is still shown at once while a new one loads behind it.",
+                  ],
+                  ["Second source, prices", "Indices and movers use the NSE first, then Yahoo Finance if the NSE refuses."],
+                  ["Second source, AI", "Two paid models, then one free model, then the version made by rules alone."],
+                ]}
+              />
+              <Sub>How long each value is reused</Sub>
+              <Rows
+                rows={[
+                  ["20 seconds", "The quote on a stock page"],
+                  ["30 seconds", "Lists of quotes, and indices"],
+                  ["60 seconds", "Charts, movers, market status, the option chain and commodities"],
+                  ["2 minutes", "World markets, institutional flows and unusual moves"],
+                  ["5 minutes", "News, and bulk and block deals"],
+                  ["10 minutes", "The score, the AI reading, the projection and IPO news"],
+                  ["15 minutes", "Sector rotation"],
+                  ["30 minutes", "The screener, strongest trends and results summaries"],
+                  ["6 hours", "Company figures, estimates and beta"],
+                  ["12 hours", "Shareholding, result dates and moves after results"],
+                  ["24 hours", "Yearly financial statements"],
+                ]}
+              />
+            </Part>
 
-      {/* Mobile table of contents */}
-      <nav className="flex gap-1.5 overflow-x-auto pb-1 lg:hidden">
-        {TOC.flatMap((g) => g.items).map(([id, label]) => (
-          <a
-            key={id}
-            href={`#${id}`}
-            className="shrink-0 rounded-md border border-border bg-card px-2.5 py-1 text-[11.5px] text-muted-foreground hover:text-foreground"
-          >
-            {label}
-          </a>
-        ))}
-      </nav>
+            <Part
+              id="indicators"
+              title="Technical indicators"
+              where="stock pages, scores and strongest trends"
+              lede="Worked out from about one year of daily prices. They feed the Momentum and Risk parts of the score, the strongest trends list and the AI models."
+            >
+              <Sub>Concepts</Sub>
+              <Concepts items={CONCEPTS.indicators} />
+              <Sub>Formulas</Sub>
+              <Rows
+                lift
+                rows={[
+                  ["SMA of n days", "Average of the last n closes, with n = 20, 50 and 200"],
+                  ["EMA of n days", "close × k + previous EMA × (1 − k)\nk = 2 ÷ (n + 1)"],
+                  [
+                    "RSI, 14 days",
+                    "100 − 100 ÷ (1 + average gain ÷ average loss)\nThe first average covers 14 days. After that, average = (previous average × 13 + today) ÷ 14. With no losses at all, RSI is 100.",
+                  ],
+                  ["MACD histogram", "(EMA 12 − EMA 26) − the 9 day EMA of that line. It needs 35 closes."],
+                  [
+                    "Return",
+                    "(close today ÷ close d sessions ago − 1) × 100\n1 month = 21 sessions, 3 months = 63, 6 months = 126",
+                  ],
+                  ["Volatility", "Standard deviation of daily returns × √252 × 100"],
+                  ["Volume ratio", "Average volume of the last 5 days ÷ average volume of the last 20"],
+                  ["Support", "Lowest close of the last 60 sessions"],
+                  ["Resistance", "Highest close of the last 60 sessions"],
+                  ["From the 52 week high", "(close ÷ highest close of the year − 1) × 100"],
+                ]}
+              />
+              <Sub>Signals listed beside the chart</Sub>
+              <Rows
+                rows={[
+                  ["50 and 200 day averages", "Says which of the two is higher now."],
+                  ["Bought or sold heavily", "RSI above 70, or below 30."],
+                  ["Momentum", "Improving when the MACD histogram is above zero, fading when it is below."],
+                  ["Near its high", "Within 3% of the 52 week high."],
+                  ["Volume above normal", "Volume ratio above 1.4."],
+                  ["News", "Positive or negative when the news reading passes 0.25 either way, on a scale from −1 to 1."],
+                ]}
+              />
+              <Examples items={EXAMPLES.indicators} />
+              <Note>
+                The 52 week high and low here use closing prices, so they can differ slightly from a high or low reached
+                during the day and quoted elsewhere.
+              </Note>
+            </Part>
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[200px_minmax(0,1fr)]">
-        {/* Desktop table of contents */}
-        <aside className="hidden lg:block">
-          <nav className="sticky top-3 max-h-[calc(100vh-7rem)] space-y-3.5 overflow-y-auto rounded-lg border border-border bg-card p-3">
-            {TOC.map((g) => (
-              <div key={g.group}>
-                <div className="pb-1 text-[10.5px] font-medium text-muted-foreground/60">{g.group}</div>
-                {g.items.map(([id, label]) => (
-                  <a
-                    key={id}
-                    href={`#${id}`}
-                    className="block rounded px-2 py-1 text-[12px] text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
-                  >
-                    {label}
-                  </a>
-                ))}
-              </div>
-            ))}
-          </nav>
-        </aside>
+            <Part
+              id="score"
+              title="The score"
+              where="every company's stock page"
+              lede="Seven parts, each scored from 0 to 100. A part's score is the plain average of whichever of its inputs exist. A part with no usable input is left out of the total instead of being guessed."
+            >
+              <Sub>The idea</Sub>
+              <Concepts items={CONCEPTS.score} />
+              <Sub>How much each part counts</Sub>
+              <Bars
+                label="Weight of each part in the score"
+                items={WEIGHTS.map(([name, value]) => ({ key: name, name, value, text: `${value}%` }))}
+              />
+              <Sub>How the total is built</Sub>
+              <Rows
+                lift
+                rows={[
+                  ["Overall", "Σ (part score × weight) ÷ Σ weights of the parts that have data"],
+                  [
+                    "Risk",
+                    "Counts as 100 − risk, so more risk lowers the total. The stock page shows it already turned round, as Safety, so that a longer bar is better in every part.",
+                  ],
+                  ["Stance", "Constructive at 68 or more, Balanced from 45 to 67, Cautious below 45"],
+                  ["Confidence", "High with 6 or 7 parts, medium with 4 or 5, low with fewer"],
+                  [
+                    "Reasons for",
+                    "Parts scoring 58 or more, ranked by weight × distance from 50. The first reason of each is shown, up to 4.",
+                  ],
+                  ["Things to watch", "The warnings of the Risk part, then those of parts below 45, up to 4"],
+                ]}
+              />
+              <Note>
+                As a rough guide, read 66 or more in one part as strong, 45 to 65 as middling and below 45 as weak. The
+                text beside the score is written by an AI model from the numbers on the page, or put together by rule when
+                no model answers. It never changes the score.
+              </Note>
 
-        <div className="min-w-0 space-y-3">
-          {/* ---------- Framework ---------- */}
-          <Section
-            id="framework"
-            code="MAP"
-            title="Framework at a glance"
-            lede="The terminal turns free public market data into transparent, rule-based evidence about Indian stocks. It does not tell you what to buy. It shows what the numbers say, how each number was produced, and how confident you can be in it."
-          >
-            <Sub>Principles</Sub>
-            <Defs
-              rows={[
-                [
-                  "Transparent",
-                  "Every score is a rule written on this page. On the stock page you can hover any pillar to see the exact data that moved it.",
-                ],
-                [
-                  "Relative where it matters",
-                  "Valuation is judged against the stock's own sector, because a fair multiple for a bank is very different from a fair multiple for a consumer brand.",
-                ],
-                [
-                  "Evidence, not prediction",
-                  "Scores summarise evidence. AI output is labelled as a scenario range. Nothing on the terminal is a buy or sell instruction.",
-                ],
-                [
-                  "Honest about gaps",
-                  "Missing data is dropped from a score, never guessed, and panels say plainly when a source is unavailable.",
-                ],
-                ["Free, public data", "NSE, Yahoo Finance, Google News and ET Markets RSS, plus AI models via OpenRouter. No paid data feeds."],
-              ]}
-            />
-            <Sub>How the parts connect</Sub>
-            <Formula>{`
-Raw data         prices and volumes · financial statements · analyst estimates · exchange filings
-                 option chains · institutional flows · news headlines
-        ↓
-Building blocks  technical indicators · financial ratios · chart patterns · sentiment
-                 relative strength · options positioning
-        ↓
-Scores           Intelligence Score pillars · screener factors · peer ranks · sector medians
-        ↓
-Views            stock page · screener · dashboard · rotation · intraday · portfolio · watchlist
-`}</Formula>
-            <Sub>Five families of financial concepts</Sub>
-            <Defs
-              rows={[
-                ["Valuation", "What you pay: P/E, P/B, PEG, dividend yield, analyst targets, sector-relative multiples."],
-                [
-                  "Quality and growth",
-                  "What you get: ROCE, ROE, margins, cash conversion, free cash flow, CAGR, estimate revisions.",
-                ],
-                [
-                  "Price behaviour",
-                  "How the market is voting: moving averages, RSI, MACD, trailing returns, chart patterns, relative strength.",
-                ],
-                ["Risk", "What can go wrong: volatility, beta, drawdown, leverage, concentration, promoter selling."],
-                [
-                  "Market structure",
-                  "Who is positioned where: breadth, India VIX, FII and DII flows, open interest, PCR, pivots.",
-                ],
-              ]}
-            />
-          </Section>
-
-          {/* ---------- Data pipeline ---------- */}
-          <Section
-            id="pipeline"
-            code="DATA"
-            title="Data pipeline"
-            where="Every page"
-            lede="Your browser never calls a market data source directly. Every number is fetched on the server, normalised, cached, and only then sent to the page. When a source fails, the server falls back to the next one instead of leaving a panel blank."
-          >
-            <Concepts items={CONCEPTS.pipeline} />
-            <Sub>How it works</Sub>
-            <Formula>{`
-browser  →  /api/<route>  →  market gateway  →  cache  →  NSE · Yahoo Finance · RSS · OpenRouter (AI)
-
-Cache        a stored value is reused until its window expires; an expired value is still
-             served instantly while a fresh copy loads in the background
-Fallbacks    indices and movers: NSE first, Yahoo if NSE refuses
-             AI: two paid models, then one free model, then the rule-based version
-`}</Formula>
-            <Sub>How long each value is reused</Sub>
-            <Defs
-              rows={[
-                ["Single quote", "20 seconds"],
-                ["Quote batches, indices", "30 seconds"],
-                ["Option chain", "60 seconds"],
-                ["Market pulse", "2 minutes"],
-                ["News", "5 minutes"],
-                ["AI analysis per stock", "10 minutes"],
-                ["Sector rotation", "15 minutes"],
-                ["Screener universe, top picks", "30 minutes"],
-                ["Fundamentals, estimates, beta", "6 hours"],
-                ["Shareholding", "12 hours"],
-                ["Multi-year financials", "24 hours"],
-              ]}
-            />
-          </Section>
-
-          {/* ---------- Technical indicators ---------- */}
-          <Section
-            id="indicators"
-            code="TECH"
-            title="Technical indicators"
-            where="Stock page · scores · scans"
-            lede="Computed from about one year of daily candles. These feed the Momentum and Risk pillars, the top-picks scan, the pattern detector and the AI prompt."
-          >
-            <Concepts items={CONCEPTS.indicators} />
-            <Sub>How it is calculated</Sub>
-            <Formula>{`
-SMA(n)              average of the last n closes                      n = 20, 50, 200
-EMA(n)              close × k + previous EMA × (1 - k),  k = 2 ÷ (n + 1)
-RSI(14)             100 - 100 ÷ (1 + average gain ÷ average loss)
-                    first average over 14 days, then Wilder smoothing:
-                    average = (previous average × 13 + today) ÷ 14;  no losses at all = 100
-MACD histogram      (EMA12 - EMA26) minus the 9-period EMA of that line
-Return over d days  (close today ÷ close d sessions ago - 1) × 100    1M = 21, 3M = 63, 6M = 126
-Volatility          standard deviation of daily returns × √252 × 100  (annualised, %)
-Volume ratio        average volume of the last 5 days ÷ last 20 days
-Support             lowest close of the last 60 sessions
-Resistance          highest close of the last 60 sessions
-From 52-week high   (close ÷ highest close of the year - 1) × 100
-`}</Formula>
-            <Examples items={EXAMPLES.indicators} />
-            <Note>
-              The 52-week high and low here use closing prices from the one-year series, so they can differ slightly from
-              an intraday high quoted elsewhere.
-            </Note>
-          </Section>
-
-          {/* ---------- Intelligence Score ---------- */}
-          <Section
-            id="score"
-            code="INTL"
-            title="Intelligence Score"
-            where="Stock page"
-            lede="Seven pillars, each scored 0 to 100. A pillar's score is the plain average of whichever of its inputs exist. A pillar with no usable input shows n/a and is left out of the total instead of being guessed."
-          >
-            <Concepts items={CONCEPTS.score} label="The idea" />
-            <Sub>How the total is built</Sub>
-            <Formula>{`
-Overall      Σ (pillar score × weight) ÷ Σ weights of the pillars that have data
-             Risk enters as (100 - Risk), so more risk lowers the total
-
-Weights      Valuation 15% · Growth 15% · Quality 15% · Momentum 20%
-             Financial strength 10% · Sentiment 10% · Risk 15%
-
-Stance       68 or more Constructive · 45 to 67 Balanced · below 45 Cautious
-Confidence   6 or 7 pillars with data = high · 4 or 5 = medium · fewer = low
-
-Drivers      pillars scoring 58+, ranked by weight × distance from 50; top 4 shown
-Risks        the Risk pillar's flags, then weak pillars (below 45); top 4 shown
-`}</Formula>
-
-            <Sub>The seven pillars</Sub>
-            <div className="space-y-3">
-              <Pillar
+              <Sub>The seven parts</Sub>
+              <p className="mb-9 max-w-[68ch] text-second">
+                In the rules below, read each line from left to right. The first condition that matches sets the score.
+              </p>
+              <ScorePart
                 name="Valuation"
-                weight="15%"
-                note="What you pay. P/E and P/B are judged against the median of the stock's own sector (from the screener universe); absolute bands are used only when no sector data exists."
+                weight="15% of the score"
+                note="What you pay. P/E and P/B are judged against the median of the stock's own sector, taken from the screener's list. Fixed bands are used only when there is no sector figure."
                 concepts={CONCEPTS.valuation}
               >
                 <Ladder
-                  label="P/E ÷ sector median P/E"
-                  steps={[["< 0.7×", 86], ["< 0.9×", 70], ["< 1.1×", 55], ["< 1.4×", 40]]}
+                  label="P/E ÷ sector median"
+                  steps={[["under 0.7", 86], ["under 0.9", 70], ["under 1.1", 55], ["under 1.4", 40]]}
                   otherwise={26}
                 />
-                <Ladder label="P/E, no sector data" steps={[["< 15", 82], ["< 22", 68], ["< 32", 52], ["< 45", 38]]} otherwise={24} />
-                <Ladder label="PEG = P/E ÷ EPS growth %" steps={[["< 1", 86], ["< 1.5", 68], ["< 2.5", 50]]} otherwise={32} />
-                <Ladder label="P/B ÷ sector median P/B" steps={[["< 0.7×", 80], ["< 0.95×", 64], ["< 1.3×", 50]]} otherwise={34} />
-                <Ladder label="P/B, no sector data" steps={[["< 2", 78], ["< 4", 60], ["< 8", 45]]} otherwise={30} />
-                <Formula>{`Street target    score = 50 + (target ÷ price - 1) × 100 × 1.8, kept within 0..100`}</Formula>
-              </Pillar>
+                <Ladder
+                  label="P/E, no sector figure"
+                  steps={[["under 15", 82], ["under 22", 68], ["under 32", 52], ["under 45", 38]]}
+                  otherwise={24}
+                />
+                <Ladder label="PEG" steps={[["under 1", 86], ["under 1.5", 68], ["under 2.5", 50]]} otherwise={32} />
+                <Ladder
+                  label="P/B ÷ sector median"
+                  steps={[["under 0.7", 80], ["under 0.95", 64], ["under 1.3", 50]]}
+                  otherwise={34}
+                />
+                <Ladder label="P/B, no sector figure" steps={[["under 2", 78], ["under 4", 60], ["under 8", 45]]} otherwise={30} />
+                <div className="mt-4">
+                  <Rows
+                    lift
+                    rows={[["Average analyst target", "50 + (target ÷ price − 1) × 100 × 1.8, kept between 0 and 100"]]}
+                  />
+                </div>
+              </ScorePart>
 
-              <Pillar
+              <ScorePart
                 name="Growth"
-                weight="15%"
-                note="How fast the business is getting bigger. Multi-year CAGR is used when 3 or more years of statements exist; otherwise the latest year-on-year figure."
+                weight="15% of the score"
+                note="How fast the business is getting bigger. The yearly rate over several years is used when there are 3 or more years of statements. Otherwise the latest year on year figure is used."
                 concepts={CONCEPTS.growth}
               >
-                <Ladder label="Revenue CAGR" steps={[["> 18%", 88], ["> 12%", 74], ["> 7%", 58], ["> 2%", 44]]} otherwise={26} />
-                <Ladder label="Revenue YoY (fallback)" steps={[["> 18%", 88], ["> 10%", 72], ["> 4%", 56], ["> 0%", 44]]} otherwise={22} />
-                <Ladder label="Earnings CAGR" steps={[["> 20%", 88], ["> 12%", 74], ["> 5%", 58], ["> 0%", 44]]} otherwise={24} />
-                <Ladder label="Earnings YoY (fallback)" steps={[["> 20%", 88], ["> 10%", 72], ["> 0%", 54]]} otherwise={24} />
                 <Ladder
-                  label="Years revenue grew ÷ years measured"
-                  steps={[["every year", 82], ["≥ 66%", 62], ["≥ 50%", 46]]}
+                  label="Revenue growth a year"
+                  steps={[["over 18%", 88], ["over 12%", 74], ["over 7%", 58], ["over 2%", 44]]}
+                  otherwise={26}
+                />
+                <Ladder
+                  label="Revenue, year on year only"
+                  steps={[["over 18%", 88], ["over 10%", 72], ["over 4%", 56], ["over 0%", 44]]}
+                  otherwise={22}
+                />
+                <Ladder
+                  label="Profit growth a year"
+                  steps={[["over 20%", 88], ["over 12%", 74], ["over 5%", 58], ["over 0%", 44]]}
+                  otherwise={24}
+                />
+                <Ladder
+                  label="Profit, year on year only"
+                  steps={[["over 20%", 88], ["over 10%", 72], ["over 0%", 54]]}
+                  otherwise={24}
+                />
+                <Ladder
+                  label="Share of years revenue rose"
+                  steps={[["every year", 82], ["66% or more", 62], ["50% or more", 46]]}
                   otherwise={30}
                 />
-              </Pillar>
+              </ScorePart>
 
-              <Pillar
+              <ScorePart
                 name="Quality"
-                weight="15%"
-                note="How good the business is. Leads with capital efficiency and cash, the measures that are hardest to dress up."
+                weight="15% of the score"
+                note="How good the business is. Return on capital and cash come first, because they are the hardest to dress up."
                 concepts={CONCEPTS.quality}
               >
-                <Ladder label="ROCE" steps={[["> 20%", 90], ["> 15%", 76], ["> 12%", 58], ["> 8%", 42]]} otherwise={22} />
-                <Ladder label="Cash conversion (FCF ÷ PAT)" steps={[["> 80%", 84], ["> 50%", 66], ["> 0%", 48]]} otherwise={28} />
-                <Ladder label="ROE" steps={[["> 20%", 90], ["> 14%", 74], ["> 8%", 55], ["> 0%", 38]]} otherwise={18} />
-                <Ladder label="Net margin" steps={[["> 18%", 86], ["> 10%", 70], ["> 4%", 52], ["> 0%", 38]]} otherwise={15} />
-                <Ladder label="Operating margin" steps={[["> 20%", 84], ["> 12%", 66], ["> 5%", 50]]} otherwise={32} />
-              </Pillar>
-
-              <Pillar
-                name="Momentum"
-                weight="20%"
-                note="How the market is voting. The heaviest pillar, built from the trend, moving averages and RSI explained under Technical indicators."
-              >
-                <Formula>{`
-Trend structure   (price > 50-DMA ? 30 : 8) + (price > 200-DMA ? 25 : 8)
-                  + (50-DMA > 200-DMA ? 30 : 8) + 7                    range 31 to 92
-3-month return    50 + 3M return % × 2.2, kept within 0..100
-`}</Formula>
                 <Ladder
-                  label="RSI(14)"
-                  steps={[["45 to 65", 75], ["65 to 72", 60], ["above 72", 40], ["35 to 45", 55]]}
-                  otherwise={35}
+                  label="Return on capital employed"
+                  steps={[["over 20%", 90], ["over 15%", 76], ["over 12%", 58], ["over 8%", 42]]}
+                  otherwise={22}
                 />
-                <Note>Trading within 6% of the 52-week high adds a driver note but no points.</Note>
-              </Pillar>
+                <Ladder
+                  label="Free cash flow ÷ net profit"
+                  steps={[["over 80%", 84], ["over 50%", 66], ["over 0%", 48]]}
+                  otherwise={28}
+                />
+                <Ladder
+                  label="Return on equity"
+                  steps={[["over 20%", 90], ["over 14%", 74], ["over 8%", 55], ["over 0%", 38]]}
+                  otherwise={18}
+                />
+                <Ladder
+                  label="Net margin"
+                  steps={[["over 18%", 86], ["over 10%", 70], ["over 4%", 52], ["over 0%", 38]]}
+                  otherwise={15}
+                />
+                <Ladder
+                  label="Operating margin"
+                  steps={[["over 20%", 84], ["over 12%", 66], ["over 5%", 50]]}
+                  otherwise={32}
+                />
+              </ScorePart>
 
-              <Pillar
+              <ScorePart
+                name="Momentum"
+                weight="20% of the score"
+                note="How the market is voting. This part counts the most. It is built from the averages, returns and RSI explained under technical indicators."
+              >
+                <Rows
+                  lift
+                  rows={[
+                    [
+                      "Trend",
+                      "Price above the 50 day average: 30, otherwise 8\nPrice above the 200 day average: 25, otherwise 8\n50 day average above the 200 day: 30, otherwise 8\nAdd the three and 7 more, which gives 31 to 92. It needs both averages.",
+                    ],
+                    ["3 month return", "50 + return in % × 2.2, kept between 0 and 100"],
+                  ]}
+                />
+                <div className="mt-4">
+                  <Ladder
+                    label="RSI, 14 days"
+                    steps={[["45 to 65", 75], ["65 to 72", 60], ["above 72", 40], ["35 to 45", 55]]}
+                    otherwise={35}
+                  />
+                </div>
+                <Note>A price within 6% of the 52 week high is listed as a reason but adds no points.</Note>
+              </ScorePart>
+
+              <ScorePart
                 name="Financial strength"
-                weight="10%"
+                weight="10% of the score"
                 note="Whether the balance sheet could survive a bad year."
                 concepts={CONCEPTS.strength}
               >
-                <Ladder label="Debt ÷ equity" steps={[["< 0.4×", 88], ["< 0.9×", 68], ["< 1.8×", 46]]} otherwise={24} />
-                <Ladder label="Cash ÷ total debt" steps={[["> 1×", 85], ["> 0.5×", 65], ["> 0.2×", 48]]} otherwise={32} />
-              </Pillar>
+                <Ladder
+                  label="Debt ÷ equity"
+                  steps={[["under 0.4", 88], ["under 0.9", 68], ["under 1.8", 46]]}
+                  otherwise={24}
+                />
+                <Ladder label="Cash ÷ total debt" steps={[["over 1", 85], ["over 0.5", 65], ["over 0.2", 48]]} otherwise={32} />
+              </ScorePart>
 
-              <Pillar
+              <ScorePart
                 name="Sentiment"
-                weight="10%"
-                note="What informed opinion is doing. Leads with analyst estimate revisions, a hard signal, before any reading of news tone."
+                weight="10% of the score"
+                note="What informed people think: analyst ratings, changes to their estimates, and the tone of recent news."
                 concepts={CONCEPTS.sentimentPillar}
               >
-                <Formula>{`
-Estimate revisions   50 + (up - down) ÷ (up + down) × 42        up / down = analysts revising EPS in 30 days
-AI news read         50 + ensemble sentiment (-1..1) × 38
-Keyword fallback     50 + keyword score (-1..1) × 38             used only when AI is unavailable
-`}</Formula>
                 <Ladder
-                  label="Analyst consensus"
+                  label="Average analyst rating"
                   steps={[["strong buy", 90], ["buy", 74], ["hold", 50], ["underperform", 30], ["sell", 15]]}
                 />
-              </Pillar>
+                <div className="mt-4">
+                  <Rows
+                    lift
+                    rows={[
+                      [
+                        "Estimate revisions",
+                        "50 + (raised − cut) ÷ (raised + cut) × 42\nAnalysts who changed this year's earnings estimate in the last 30 days. Equal numbers give 50.",
+                      ],
+                      ["News read by AI", "50 + sentiment × 38, with sentiment from −1 to 1"],
+                      ["News read by keywords", "50 + keyword score × 38, used only when no AI model answers"],
+                    ]}
+                  />
+                </div>
+              </ScorePart>
 
-              <Pillar
+              <ScorePart
                 name="Risk"
-                weight="15% (inverted)"
-                note="What can go wrong. Shown as-is, so a high number means more risk. Colours are flipped here: red means risky."
+                weight="15% of the score, turned round"
+                note="What can go wrong. The scores below are for risk itself, so a high number means more risk. The stock page shows 100 minus the result, as Safety."
                 concepts={CONCEPTS.risk}
               >
-                <Ladder label="Annualised volatility" steps={[["< 18%", 25], ["< 28%", 42], ["< 42%", 62]]} otherwise={82} invert />
-                <Ladder label="Beta" steps={[["> 1.4", 72], ["> 1.1", 55]]} otherwise={35} invert />
-                <Ladder label="Drawdown" steps={[["> 25% below 52w high", 70]]} invert />
-                <Ladder label="Leverage" steps={[["debt ÷ equity > 1.8×", 75]]} invert />
-                <Note>Institutional holding above 45% is flagged as crowded-exit risk in words, without changing the score.</Note>
-              </Pillar>
-            </div>
-            <Examples items={EXAMPLES.score} />
-          </Section>
+                <Ladder
+                  label="Volatility over a year"
+                  steps={[["under 18%", 25], ["under 28%", 42], ["under 42%", 62]]}
+                  otherwise={82}
+                />
+                <Ladder label="Beta" steps={[["over 1.4", 72], ["over 1.1", 55]]} otherwise={35} />
+                <Ladder label="Below the 52 week high" steps={[["over 25%", 70]]} />
+                <Ladder label="Debt ÷ equity" steps={[["over 1.8", 75]]} />
+                <Note>
+                  The last two lines count only when they apply. Institutions holding more than 45% is listed as a warning,
+                  without changing the score.
+                </Note>
+              </ScorePart>
+              <Examples items={EXAMPLES.score} />
+            </Part>
 
-          {/* ---------- Screener ---------- */}
-          <Section
-            id="screener"
-            code="SCRN"
-            title="Screener factor scores"
-            where="Screener"
-            lede="The screener scores about 130 names on four factors. Each factor is the average of its available metrics; the composite is the equal-weight average of the factors that exist. Unlike the stock page, these bands are absolute, because the screener ranks the whole market against itself."
-          >
-            <Concepts items={CONCEPTS.screener} />
-            <Sub>How it is calculated</Sub>
-            <div className="space-y-2.5">
-              <Pillar name="Value" weight="¼ of composite">
-                <Ladder label="P/E" steps={[["≤ 15", 85], ["≤ 22", 68], ["≤ 32", 52], ["≤ 45", 38]]} otherwise={24} />
-                <Ladder label="P/B" steps={[["≤ 2", 80], ["≤ 4", 62], ["≤ 8", 45]]} otherwise={30} />
-                <Ladder label="PEG" steps={[["≤ 1", 85], ["≤ 1.5", 68], ["≤ 2.5", 50]]} otherwise={32} />
-                <Ladder label="Dividend yield" steps={[["≥ 3%", 75], ["≥ 1.5%", 60], ["≥ 0.5%", 52]]} otherwise={45} />
-              </Pillar>
-              <Pillar name="Quality" weight="¼ of composite">
-                <Ladder label="ROE" steps={[["≥ 20%", 90], ["≥ 14%", 74], ["≥ 8%", 55], ["≥ 0%", 38]]} otherwise={18} />
-                <Ladder label="Net margin" steps={[["≥ 18%", 86], ["≥ 10%", 70], ["≥ 4%", 52], ["≥ 0%", 38]]} otherwise={15} />
-                <Ladder label="Operating margin" steps={[["≥ 20%", 84], ["≥ 12%", 66], ["≥ 5%", 50]]} otherwise={32} />
-                <Ladder label="Debt ÷ equity" steps={[["≤ 0.4×", 88], ["≤ 0.9×", 68], ["≤ 1.8×", 46]]} otherwise={24} />
-              </Pillar>
-              <Pillar name="Growth" weight="¼ of composite">
-                <Ladder label="Revenue growth YoY" steps={[["≥ 18%", 88], ["≥ 10%", 72], ["≥ 4%", 56], ["≥ 0%", 44]]} otherwise={22} />
-                <Ladder label="EPS growth YoY" steps={[["≥ 20%", 88], ["≥ 10%", 72], ["≥ 0%", 54]]} otherwise={24} />
-              </Pillar>
-              <Pillar name="Momentum" weight="¼ of composite">
-                <Formula>{`
-vs 200-DMA          50 + (% above 200-DMA) × 1.6, kept within 8..92
-vs 52-week high     90 + (% from 52-week high) × 1.2, kept within 10..90
-`}</Formula>
-              </Pillar>
-            </div>
-            <Formula>{`
-PEG          P/E ÷ EPS growth %          only when both are positive
-Composite    average of the available Value, Quality, Growth and Momentum scores
-`}</Formula>
-            <Examples items={EXAMPLES.screener} />
-            <Sub>Preset screens</Sub>
-            <Defs
-              rows={[
-                ["Quality compounders", "ROE ≥ 15%, debt ÷ equity ≤ 0.6×, EPS growth ≥ 8%, sorted by Quality"],
-                ["Value", "P/E ≤ 20 and P/B ≤ 3, sorted by Value"],
-                ["Growth leaders", "Revenue and EPS growth both ≥ 12%, sorted by Growth"],
-                ["Momentum", "Above the 200-DMA and within 12% of the 52-week high, sorted by Momentum"],
-                ["Low debt, high ROE", "Debt ÷ equity ≤ 0.5× and ROE ≥ 15%, sorted by Quality"],
-              ]}
-            />
-            <Note>A name missing a metric you filter on is excluded rather than assumed to pass. Missing values sort to the bottom.</Note>
-          </Section>
+            <Part
+              id="screener"
+              title="Screener score"
+              where={page("/screener", "Screener")}
+              lede="The screener scores about 130 stocks on four factors. Each factor is the average of the figures available, and the overall score is the plain average of the factors that exist. The bands are fixed, because the screener ranks the whole list against itself."
+            >
+              <Sub>Concepts</Sub>
+              <Concepts items={CONCEPTS.screener} />
+              <Sub>The four factors</Sub>
+              <ScorePart name="Value" weight="A quarter of the score">
+                <Ladder
+                  label="P/E"
+                  steps={[["up to 15", 85], ["up to 22", 68], ["up to 32", 52], ["up to 45", 38]]}
+                  otherwise={24}
+                />
+                <Ladder label="P/B" steps={[["up to 2", 80], ["up to 4", 62], ["up to 8", 45]]} otherwise={30} />
+                <Ladder label="PEG" steps={[["up to 1", 85], ["up to 1.5", 68], ["up to 2.5", 50]]} otherwise={32} />
+                <Ladder
+                  label="Dividend yield"
+                  steps={[["3% or more", 75], ["1.5% or more", 60], ["0.5% or more", 52]]}
+                  otherwise={45}
+                />
+              </ScorePart>
+              <ScorePart name="Quality" weight="A quarter of the score">
+                <Ladder
+                  label="Return on equity"
+                  steps={[["20% or more", 90], ["14% or more", 74], ["8% or more", 55], ["0% or more", 38]]}
+                  otherwise={18}
+                />
+                <Ladder
+                  label="Net margin"
+                  steps={[["18% or more", 86], ["10% or more", 70], ["4% or more", 52], ["0% or more", 38]]}
+                  otherwise={15}
+                />
+                <Ladder
+                  label="Operating margin"
+                  steps={[["20% or more", 84], ["12% or more", 66], ["5% or more", 50]]}
+                  otherwise={32}
+                />
+                <Ladder
+                  label="Debt ÷ equity"
+                  steps={[["up to 0.4", 88], ["up to 0.9", 68], ["up to 1.8", 46]]}
+                  otherwise={24}
+                />
+              </ScorePart>
+              <ScorePart name="Growth" weight="A quarter of the score">
+                <Ladder
+                  label="Revenue, year on year"
+                  steps={[["18% or more", 88], ["10% or more", 72], ["4% or more", 56], ["0% or more", 44]]}
+                  otherwise={22}
+                />
+                <Ladder
+                  label="Earnings per share, year on year"
+                  steps={[["20% or more", 88], ["10% or more", 72], ["0% or more", 54]]}
+                  otherwise={24}
+                />
+              </ScorePart>
+              <ScorePart name="Momentum" weight="A quarter of the score">
+                <Rows
+                  lift
+                  rows={[
+                    ["Against the 200 day average", "50 + % above the average × 1.6, kept between 8 and 92"],
+                    ["Against the 52 week high", "90 + % from the high × 1.2, kept between 10 and 90. The % is negative below the high."],
+                  ]}
+                />
+              </ScorePart>
+              <Sub>Putting them together</Sub>
+              <Rows
+                lift
+                rows={[
+                  ["PEG", "P/E ÷ earnings per share growth in %, only when both are above zero"],
+                  ["Overall", "Average of the Value, Quality, Growth and Momentum scores that are available"],
+                  ["Map colour", "One blue scale for the overall score, pale at 40 and full at 79. Stocks outside your filters fade."],
+                ]}
+              />
+              <Examples items={EXAMPLES.screener} />
+              <Sub>Ready made screens</Sub>
+              <Rows
+                rows={[
+                  ["All names", "No filter, sorted by overall score."],
+                  [
+                    "Quality compounders",
+                    "Return on equity of 15% or more, debt up to 0.6 times equity and earnings growth of 8% or more, sorted by quality.",
+                  ],
+                  ["Value", "P/E up to 20 and P/B up to 3, sorted by value."],
+                  ["Growth leaders", "Revenue and earnings growth both 12% or more, sorted by growth."],
+                  ["Momentum", "Above the 200 day average and within 12% of the 52 week high, sorted by momentum."],
+                  ["Low debt, high ROE", "Debt up to 0.5 times equity and return on equity of 15% or more, sorted by quality."],
+                ]}
+              />
+              <Note>
+                A stock that lacks a figure you filter on is left out, not assumed to pass. Missing values sort to the
+                bottom.
+              </Note>
+            </Part>
 
-          {/* ---------- Peers ---------- */}
-          <Section
-            id="peers"
-            code="PEER"
-            title="Peers and sector medians"
-            where="Stock page · Valuation pillar"
-            lede="Peers are the other screener names in the same Yahoo sector. The same medians drive the sector-relative Valuation pillar."
-          >
-            <Concepts items={CONCEPTS.peers} />
-            <Sub>How it is calculated</Sub>
-            <Formula>{`
-Peer set          same-sector names in the universe, largest 14 by market cap
-Sector median     middle value of each metric across those names (positive P/E only)
-P/E vs sector     (stock P/E ÷ sector median P/E - 1) × 100
-Rank              1 + number of peers strictly better      (lower P/E is better; higher ROE is better)
-`}</Formula>
-            <Examples items={EXAMPLES.peers} />
-          </Section>
+            <Part
+              id="peers"
+              title="Peers"
+              where="stock pages, and the Valuation part of the score"
+              lede="Peers are the other stocks in the screener's list that Yahoo Finance puts in the same sector. The same medians feed the Valuation part."
+            >
+              <Sub>Concepts</Sub>
+              <Concepts items={CONCEPTS.peers} />
+              <Sub>Formulas</Sub>
+              <Rows
+                lift
+                rows={[
+                  ["Companies shown", "The 12 largest in the sector by market value, plus the stock itself if it is not one of them"],
+                  [
+                    "Sector median",
+                    "The middle value across every stock of the sector in the list, the stock itself included. Only positive P/E ratios count.",
+                  ],
+                  [
+                    "P/E against the sector",
+                    "(stock P/E ÷ sector median P/E − 1) × 100\nA gap under 3% reads as in line with the sector.",
+                  ],
+                  ["Rank", "1 + the number of companies with a higher figure"],
+                ]}
+              />
+              <Examples items={EXAMPLES.peers} />
+            </Part>
 
-          {/* ---------- Financials ---------- */}
-          <Section
-            id="financials"
-            code="FIN"
-            title="Financial statements"
-            where="Stock page · Quality and Growth pillars"
-            lede="Annual consolidated statements for the last four to five fiscal years, from which the terminal derives its profitability, cash and growth measures."
-          >
-            <Concepts items={CONCEPTS.financials} />
-            <Sub>How it is calculated</Sub>
-            <Formula>{`
-Capital employed    total assets - current liabilities
-ROCE                EBIT ÷ capital employed × 100
-EBIT margin         EBIT ÷ revenue × 100
-Net margin          net income ÷ revenue × 100
-Free cash flow      reported FCF, or operating cash flow + capex (capex is negative)
-Cash conversion     free cash flow ÷ net income × 100
-CAGR                (last value ÷ first value)^(1 ÷ years) - 1        positive values only
-FY label            the year the period ends: March 2026 → FY26
-`}</Formula>
-            <Examples items={EXAMPLES.financials} />
-          </Section>
+            <Part
+              id="financials"
+              title="Financial statements"
+              where="stock pages, and the Quality and Growth parts of the score"
+              lede="Yearly consolidated statements for the last four to five fiscal years. The profit, cash and growth figures are worked out from them."
+            >
+              <Sub>Concepts</Sub>
+              <Concepts items={CONCEPTS.financials} />
+              <Sub>Formulas</Sub>
+              <Rows
+                lift
+                rows={[
+                  ["Capital employed", "Total assets − current liabilities"],
+                  ["Return on capital (ROCE)", "Operating profit ÷ capital employed × 100"],
+                  ["Operating margin", "Operating profit ÷ revenue × 100"],
+                  ["Net margin", "Net profit ÷ revenue × 100"],
+                  ["Free cash flow", "The reported figure, or operating cash flow + capex, where capex is negative"],
+                  ["Profit turned into cash", "Free cash flow ÷ net profit × 100"],
+                  ["Growth a year (CAGR)", "(last value ÷ first value)^(1 ÷ years) − 1, using years above zero only"],
+                  ["Year label", "The year the period ends in, so March 2026 is FY26"],
+                ]}
+              />
+              <Examples items={EXAMPLES.financials} />
+              <Note>Because loss making years are skipped, growth a year can look better than the full record.</Note>
+            </Part>
 
-          {/* ---------- Estimates ---------- */}
-          <Section
-            id="estimates"
-            code="EST"
-            title="Analyst estimates"
-            where="Stock page · Sentiment pillar"
-            lede="Consensus EPS for this fiscal year and next, the expected growth, the analyst count, and how many analysts raised or cut their estimate over the last 30 days."
-          >
-            <Concepts items={CONCEPTS.estimates} />
-            <Sub>How it is calculated</Sub>
-            <Formula>{`
-Net revision     up - down                         (this year's EPS, last 30 days)
-Trend            rising if net > 0, falling if net < 0, flat if equal or no revisions
-Pillar input     50 + (up - down) ÷ (up + down) × 42
-`}</Formula>
-            <Examples items={EXAMPLES.estimates} />
-          </Section>
+            <Part
+              id="estimates"
+              title="Analyst estimates"
+              where="stock pages, and the Sentiment part of the score"
+              lede="Expected earnings per share for this fiscal year and next, the growth that implies, how many analysts there are, and how many raised or cut their estimate in the last 30 days."
+            >
+              <Sub>Concepts</Sub>
+              <Concepts items={CONCEPTS.estimates} />
+              <Sub>Formulas</Sub>
+              <Rows
+                lift
+                rows={[
+                  ["Net change", "Raised − cut, for this year's estimate over the last 30 days"],
+                  ["Trend", "Rising above zero, falling below zero, flat when equal or when nobody changed"],
+                  ["Input to Sentiment", "50 + (raised − cut) ÷ (raised + cut) × 42"],
+                ]}
+              />
+              <Examples items={EXAMPLES.estimates} />
+            </Part>
 
-          {/* ---------- Shareholding ---------- */}
-          <Section
-            id="ownership"
-            code="SHLD"
-            title="Shareholding"
-            where="Stock page"
-            lede="Quarterly promoter and public holding from NSE filings, usually covering the last five quarters."
-          >
-            <Concepts items={CONCEPTS.ownership} />
-            <Sub>How it is calculated</Sub>
-            <Formula>{`
-Promoter change    latest promoter % - earliest promoter % in the window   (percentage points)
-Trend              rising above +0.3 pts · falling below -0.3 pts · stable otherwise
-`}</Formula>
-            <Examples items={EXAMPLES.ownership} />
-          </Section>
+            <Part
+              id="ownership"
+              title="Shareholding"
+              where="stock pages, under Promoters"
+              lede="The share held by promoters and by the public each quarter, from NSE filings. It usually covers the last five quarters and does not enter the score."
+            >
+              <Sub>Concepts</Sub>
+              <Concepts items={CONCEPTS.ownership} />
+              <Sub>Formulas</Sub>
+              <Rows
+                lift
+                rows={[
+                  ["Promoter change", "Latest promoter % − earliest promoter % shown, in percentage points"],
+                  ["Trend", "Rising above +0.3 points, falling below −0.3 points, stable in between"],
+                ]}
+              />
+              <Examples items={EXAMPLES.ownership} />
+            </Part>
 
-          {/* ---------- Patterns ---------- */}
-          <Section
-            id="patterns"
-            code="PATT"
-            title="Chart pattern detection"
-            where="Stock page chart"
-            lede="A geometric detector, not an opinion: it fits straight lines through swing highs and swing lows and classifies the shape their slopes make."
-          >
-            <Concepts items={CONCEPTS.patterns} />
-            <Sub>How it is calculated</Sub>
-            <Formula>{`
-1  Window        last 120 daily candles (needs at least 60)
-2  Pivots        swing high = highest high with 5 lower bars on each side
-                 swing low  = lowest low with 5 higher bars on each side
-3  Rails         least-squares line through the swing highs (resistance)
-                 and through the swing lows (support)
-4  Slope         slope ÷ last price × 100 = % per bar;   within ±0.04% per bar = flat
-5  Converging    gap between rails today < 70% of the gap at the start
-6  Height        gap between rails at the start of the window (sizes the target)
-7  Confidence    7+ pivots high · 5 or 6 medium · fewer low
-8  Display       rails are extended forward by 18% of the window to show the breakout zone
-`}</Formula>
-            <Sub>Classification, checked in this order</Sub>
-            <Defs
-              rows={[
-                [
-                  "Double top",
-                  "Last two swing highs within 2% of each other, more than 8 bars apart, price below the first top. Trigger: a close below the neckline (lowest of the last 3 swing lows). Target: neckline - (top - neckline).",
-                ],
-                [
-                  "Double bottom",
-                  "Mirror image. Trigger: a close above the neckline (highest of the last 3 swing highs). Target: neckline + (neckline - bottom).",
-                ],
-                [
-                  "Symmetrical triangle",
-                  "Converging, resistance falling, support rising. Trigger: the rail in the direction of the combined slope. Target: price ± height.",
-                ],
-                ["Ascending triangle", "Flat resistance, rising support. Trigger: a close above resistance. Target: resistance + height."],
-                ["Descending triangle", "Falling resistance, flat support. Trigger: a close below support. Target: support - height."],
-                ["Rising wedge", "Converging, both rails rising. Trigger: a close below the lower rail. Target: price - height."],
-                ["Falling wedge", "Converging, both rails falling. Trigger: a close above the upper rail. Target: price + height."],
-                ["Ascending channel", "Both rails rising, not converging. The lower rail is the line that must hold."],
-                ["Descending channel", "Both rails falling. The upper rail caps rallies until price closes above it."],
-                ["Range", "Anything else. The nearer edge is flagged as the trigger."],
-              ]}
-            />
-            <Formula>{`Target %    (target ÷ price - 1) × 100`}</Formula>
-            <Examples items={EXAMPLES.patterns} />
-          </Section>
+            <Part
+              id="patterns"
+              title="Chart shapes"
+              where="stock pages, beside the chart"
+              lede="Shapes are found by geometry, not opinion. Straight lines are fitted through the swing highs and swing lows, and the way they slope gives the shape its name."
+            >
+              <Sub>Concepts</Sub>
+              <Concepts items={CONCEPTS.patterns} />
+              <Sub>Steps</Sub>
+              <Rows
+                lift
+                rows={[
+                  ["1. Window", "The last 120 daily bars. It needs at least 60."],
+                  [
+                    "2. Turning points",
+                    "A swing high has 5 lower bars on each side. A swing low has 5 higher bars on each side. It needs at least 2 of each.",
+                  ],
+                  [
+                    "3. Lines",
+                    "A least-squares line through the swing highs (the upper line) and one through the swing lows (the lower line)",
+                  ],
+                  ["4. Slope", "Slope ÷ last price × 100, in % a bar. Within ±0.04% counts as flat."],
+                  ["5. Converging", "The gap between the lines today is under 70% of the gap at the start"],
+                  ["6. Height", "The gap between the lines at the start of the window. It sets the size of the target."],
+                  ["7. Confidence", "High with 7 or more turning points, medium with 5 or 6, low with fewer"],
+                  ["8. Drawing", "The lines run on past today by 18% of the window, about 22 sessions, to show where a break would come"],
+                  ["Distance to target", "(target ÷ price − 1) × 100"],
+                ]}
+              />
+              <Sub>The ten shapes, checked in this order</Sub>
+              <table className="t">
+                <thead>
+                  <tr>
+                    <th scope="col">Shape</th>
+                    <th scope="col" className="tl">
+                      How it is recognised
+                    </th>
+                    <th scope="col" className="tl">
+                      What confirms or ends it
+                    </th>
+                    <th scope="col" className="tl">
+                      Target
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {SHAPES.map(([name, seen, trigger, target]) => (
+                    <tr key={name} className="align-top [&>td]:border-t [&>td]:border-rule [&>td]:py-3 [&>td]:whitespace-normal">
+                      <td className="c-n w-[19%]">
+                        <b className="nm">{name}</b>
+                      </td>
+                      <td className="tl c-x w-[35%] text-second">{seen}</td>
+                      <td className="tl c-x w-[27%] text-second">
+                        <span className="sr-only min-[821px]:hidden">Trigger: </span>
+                        {trigger}
+                      </td>
+                      <td className="tl c-x text-second">
+                        <span className="min-[821px]:hidden">Target: </span>
+                        {target}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <Examples items={EXAMPLES.patterns} />
+            </Part>
 
-          {/* ---------- AI scenario ---------- */}
-          <Section
-            id="scenario"
-            code="AI"
-            title="AI scenario and projection"
-            where="Stock page chart · Sentiment pillar"
-            lede="A scenario range, not a forecast. Two paid models read the same inputs (one year of technicals, a fundamentals snapshot, the detected pattern and up to 18 recent headlines) and answer independently."
-          >
-            <Concepts items={CONCEPTS.scenario} />
-            <Sub>How it is calculated</Sub>
-            <Formula>{`
-Each model returns   sentiment and technical bias (-1..1), base / bull / bear return %
-                     over 45 sessions, and a confidence (0..1)
+            <Part
+              id="scenario"
+              title="The next 30 sessions"
+              where="stock pages, on the 1M, 3M, 6M and 1Y charts"
+              lede="A range of possible outcomes, not a forecast. Two paid AI models read the same facts and answer on their own: a year of price indicators, a few company figures, the shape of the chart and up to 18 recent headlines."
+            >
+              <Sub>Concepts</Sub>
+              <Concepts items={CONCEPTS.scenario} />
+              <Sub>Formulas</Sub>
+              <Rows
+                lift
+                rows={[
+                  [
+                    "What each model returns",
+                    "Sentiment and technical bias from −1 to 1, a middle, high and low return in % over 45 sessions, and a confidence from 0 to 1",
+                  ],
+                  [
+                    "Combining them",
+                    "Sentiment, bias, middle return and confidence are averaged. The high is the highest of the models and the low is the lowest.",
+                  ],
+                  ["Scaling to 30 sessions", "Return over 45 sessions × 30 ÷ 45"],
+                  [
+                    "When no AI model answers",
+                    "Daily drift = 0.5 × 3 month return ÷ 63 + 0.3 × 1 month return ÷ 21 + 0.2 × 6 month return ÷ 126\nMiddle = drift × 30, kept within ±25%\nBand = yearly volatility × √(30 ÷ 252)\nHigh = middle + band, low = middle − band",
+                  ],
+                  ["Smallest gap", "The high is at least 0.5% above the middle, and the low at least 0.5% below it"],
+                  ["Prices", "Last price × (1 + return)"],
+                  ["Lines on the chart", "Straight from today to each price, across weekdays. Holidays are not taken out."],
+                ]}
+              />
+              <Examples items={EXAMPLES.scenario} />
+              <Note>
+                The two paid models share a budget of 1,000,000 tokens a day, reset at midnight IST. Once it is spent, one
+                free model answers instead, and if that fails too the method without AI is used. The stock page shows what
+                each model said, so you can see where they disagree.
+              </Note>
+            </Part>
 
-Ensemble             sentiment, bias, base return, confidence = average of the models
-                     bull = the highest bull of the models,  bear = the lowest bear
+            <Part
+              id="sentiment"
+              title="News sentiment"
+              where="the Sentiment part of the score, and the signals beside the chart"
+              lede="Headlines are read by the AI models when they are available. When they are not, words are counted, as set out below."
+            >
+              <Sub>Concepts</Sub>
+              <Concepts items={CONCEPTS.sentiment} />
+              <Sub>Counting words</Sub>
+              <Rows
+                lift
+                rows={[
+                  [
+                    "Each headline",
+                    "Count the words from a positive list and a negative list. More positive words make it positive, more negative words make it negative, and a tie is neutral.",
+                  ],
+                  ["Score", "(positive − negative) ÷ the larger of (positive + negative) and 3, which gives −1 to 1"],
+                ]}
+              />
+              <Examples items={EXAMPLES.sentiment} />
+              <Note>
+                The floor of 3 stops a single headline from pushing the score to the extreme. Words on the positive list
+                include surge, beat, upgrade, order and buyback. The negative list includes plunge, miss, downgrade, probe
+                and default.
+              </Note>
+            </Part>
 
-Chart horizon        1M chart = 12 sessions · 6M = 22 · 1Y = 45
-                     scaled return = model return × horizon ÷ 45
+            <Part
+              id="intraday"
+              title="Intraday levels and plan"
+              where={page("/intraday", "Intraday")}
+              lede="Classic pivot levels worked out from one finished session, called the basis session. While the market is open that is the previous session. When it is closed it is the last one, which gives the levels for the next day."
+            >
+              <Sub>Concepts</Sub>
+              <Concepts items={CONCEPTS.intraday} />
+              <Sub>Levels</Sub>
+              <Rows
+                lift
+                rows={[
+                  ["H, L and C", "High, low and close of the basis session, from its official daily bar"],
+                  ["Pivot, P", "(H + L + C) ÷ 3"],
+                  ["Middle band (CPR)", "One edge = (H + L) ÷ 2\nOther edge = 2 × P − the first edge\nThe lower of the two is the bottom"],
+                  ["Resistance 1, 2 and 3", "2 × P − L\nP + (H − L)\nH + 2 × (P − L)"],
+                  ["Support 1, 2 and 3", "2 × P − H\nP − (H − L)\nL − 2 × (H − P)"],
+                  ["Opening range", "High and low of the first 15 minutes, which is three five minute bars"],
+                  ["20 bar average", "EMA of the last 20 five minute closes of the day"],
+                  ["Narrow band", "Width ÷ P below 0.15%, which some traders read as a sign of a day that moves one way"],
+                ]}
+              />
+              <Sub>Which way it leans</Sub>
+              <Rows
+                rows={[
+                  ["Up", "The price is above the pivot, above the top of the middle band and above the 20 bar average."],
+                  ["Down", "The price is below the pivot, below the bottom of the middle band and below the 20 bar average."],
+                  ["Neither way", "Anything else, such as a price inside the band."],
+                ]}
+              />
+              <Note>
+                The 20 bar average needs 20 five minute bars, so it is missing for about the first 100 minutes. Until then
+                the rules go by the band alone, and the page says so.
+              </Note>
+              <Sub>The plan</Sub>
+              <Rows
+                lift
+                rows={[
+                  [
+                    "Buy",
+                    "Entry = the higher of the price and the opening range high\nStop = the highest of the band's bottom, the opening range low and support 1\nTarget 1 = the nearest resistance above the entry\nTarget 2 = the next one up",
+                  ],
+                  ["Sell", "The mirror image, with the opening range low, the band's top and the support levels"],
+                  ["No side yet", "Buy signal: a bar closes above the top of the band, with resistance 1 as the target\nSell signal: a bar closes below the bottom of the band, with support 1 as the target\nThe 20 bar average has to agree"],
+                  ["Risk and reward", "Risk = distance from entry to stop, in points\nReward = distance from entry to target 1\nReward to risk = reward ÷ risk"],
+                  [
+                    "Profit or loss",
+                    "Points × lot size. The sizes used are Nifty 65, Bank Nifty 30, Nifty Financial 60, Midcap Select 120 and Sensex 20, which becomes 25 for contracts that expire from January 2027.",
+                  ],
+                ]}
+              />
+              <Examples items={EXAMPLES.intraday} />
+            </Part>
 
-Fallback (no AI)     daily drift = 0.5 × R3M ÷ 63 + 0.3 × R1M ÷ 21 + 0.2 × R6M ÷ 126
-                     base = drift × horizon, kept within ±25%
-                     band = annual volatility × √(horizon ÷ 252)
-                     bull = base + band,  bear = base - band
+            <Part
+              id="options"
+              title="Options and open interest"
+              where={page("/intraday", "Intraday")}
+              lede="Built from the NSE option chain for the nearest expiry of the Nifty, Bank Nifty, Nifty Financial and Midcap Select. Sensex options trade on the BSE and are not covered."
+            >
+              <Sub>Concepts</Sub>
+              <Concepts items={CONCEPTS.options} />
+              <Sub>Formulas</Sub>
+              <Rows
+                lift
+                rows={[
+                  ["Put-call ratio", "Total put open interest ÷ total call open interest"],
+                  [
+                    "How it reads",
+                    "1.3 or more: more puts, support below\n0.75 or less: more calls, resistance above\nIn between: balanced",
+                  ],
+                  ["Resistance", "The strike with the most call open interest, which call writers defend"],
+                  ["Support", "The strike with the most put open interest, which put writers defend"],
+                  [
+                    "Max pain",
+                    "For every strike P, add up over all strikes K:\ncall open interest at K × (P − K) where K is below P\nput open interest at K × (K − P) where K is above P\nMax pain is the strike with the lowest total.",
+                  ],
+                  ["Table", "The 14 strikes closest to the index level"],
+                ]}
+              />
+              <Examples items={EXAMPLES.options} />
+            </Part>
 
-Guards               bull ≥ base + 0.5%,  bear ≤ base - 0.5%
-Targets              last price × (1 + scenario %)
-Path                 a straight glide from today to each target across trading days
-`}</Formula>
-            <Examples items={EXAMPLES.scenario} />
-            <Note>
-              Both paid models share one budget of 1,000,000 tokens per day, reset at midnight IST. Once it is spent a single
-              free model answers instead, and if that fails too the momentum fallback above is used. Each model&apos;s own
-              note is shown on the stock page so you can see where they disagree.
-            </Note>
-          </Section>
+            <Part
+              id="rotation"
+              title="Sector rotation"
+              where={page("/rotation", "Rotation")}
+              lede="Twelve NSE sector indices measured against the Nifty 50 on six months of daily closes, then placed in one of four groups."
+            >
+              <Sub>Concepts</Sub>
+              <Concepts items={CONCEPTS.rotation} />
+              <Sub>Formulas</Sub>
+              <Rows
+                lift
+                rows={[
+                  ["Returns", "1 month = the last 21 sessions, 3 months = 63, 6 months = the whole series"],
+                  ["Against the Nifty", "Sector return − Nifty 50 return over the same period"],
+                  ["Strength", "The 3 month figure against the Nifty, on the horizontal axis"],
+                  ["Momentum", "The 1 month figure − a third of the 3 month figure, on the vertical axis. Above zero means the last month beat the average month of the three."],
+                  [
+                    "Group",
+                    "Leading: strength 0 or more, momentum 0 or more\nWeakening: strength 0 or more, momentum below 0\nLagging: strength below 0, momentum below 0\nImproving: strength below 0, momentum 0 or more",
+                  ],
+                  ["Order", "0.5 × 3 months + 0.3 × 1 month + 0.2 × 6 months, all against the Nifty"],
+                ]}
+              />
+              <Examples items={EXAMPLES.rotation} />
+              <Note>
+                The twelve sectors: bank, IT, auto, pharma, FMCG, metal, realty, energy, financial services, PSU bank, media
+                and infrastructure. A sector with fewer than 30 closes is not placed in a group.
+              </Note>
+            </Part>
 
-          {/* ---------- Sentiment ---------- */}
-          <Section
-            id="sentiment"
-            code="NLP"
-            title="News sentiment"
-            where="Sentiment pillar"
-            lede="Headlines are read by the AI models when available. The keyword method below is the transparent fallback."
-          >
-            <Concepts items={CONCEPTS.sentiment} />
-            <Sub>How the keyword fallback is calculated</Sub>
-            <Formula>{`
-Per headline    count bullish words vs bearish words from two fixed lists
-                more bullish = positive · more bearish = negative · tie = neutral
-Score           (positive - negative) ÷ max(positive + negative, 3)            range -1..1
-`}</Formula>
-            <Examples items={EXAMPLES.sentiment} />
-            <Note>
-              The floor of 3 in the denominator stops a single headline from pushing the score to the extreme. Example words:
-              surge, beat, upgrade, order, buyback on one side; plunge, miss, downgrade, probe, default on the other.
-            </Note>
-          </Section>
+            <Part
+              id="market"
+              title="The market today"
+              where={
+                <>
+                  {page("/", "Today")} and {page("/markets", "Markets")}
+                </>
+              }
+              lede="The readings that set the scene for every single stock: how broad the move is, how nervous options traders are, and what institutions and world markets are doing."
+            >
+              <Sub>Concepts</Sub>
+              <Concepts items={CONCEPTS.market} />
+              <Sub>Formulas</Sub>
+              <Rows
+                lift
+                rows={[
+                  ["Stocks that rose", "Count of the Nifty 50 that are up, down and unchanged on the day"],
+                  ["Best and worst sector", "The sector indices with the highest and lowest change on the day"],
+                  [
+                    "Map colour",
+                    "Depth = (change ÷ 2%)^0.7, up to 1. Colour is full at ±2%, and small moves stay visible.",
+                  ],
+                  ["Map size", "Each tile's area follows the company's market value"],
+                ]}
+              />
+              <Sub>The sentence on world markets</Sub>
+              <Rows
+                rows={[
+                  ["US shares", "The average move of the S&P 500, Nasdaq and Dow. Above +0.3% is firm, below −0.3% is weak, and the rest is flat."],
+                  ["US futures", "The average of the S&P and Nasdaq futures. Beyond ±0.2% they point higher or lower."],
+                  ["Asia", "The average of the Nikkei and Hang Seng. Beyond ±0.3% it is higher or lower, otherwise mixed."],
+                ]}
+              />
+              <Sub>Unusual moves</Sub>
+              <p className="mb-4 max-w-[68ch] text-second">
+                A move is flagged as medium when it reaches the figure here, up or down, and as high at 1.8 times that figure.
+              </p>
+              <Rows
+                rows={[
+                  [
+                    "Share indices",
+                    "S&P 500 1.2%, Nasdaq 1.5%, Dow 1.2%, FTSE 1.2%, DAX 1.4%, Nikkei 1.5%, Hang Seng 1.5%",
+                  ],
+                  ["US futures", "S&P 500 1.0%, Nasdaq 1.2%"],
+                  ["Currency and rates", "US dollar in rupees 0.4%, US 10 year yield 2.0%"],
+                  ["Commodities and crypto", "Brent crude 2.5%, gold 1.5%, Bitcoin 4.0%"],
+                  ["India VIX", "A level of 20 or more is high. Below that, a move of 8% or more is medium."],
+                  ["Foreign funds", "Net ₹3,000 cr or more, bought or sold, is medium. ₹6,000 cr or more is high."],
+                  [
+                    "Foreign against domestic",
+                    "Foreign funds sold more than ₹1,000 cr net while domestic funds bought more than ₹1,000 cr net.",
+                  ],
+                ]}
+              />
+              <Note>
+                The dollar is quoted in rupees. When that figure rises, a dollar costs more, so the rupee has weakened.
+              </Note>
+              <Examples items={EXAMPLES.market} />
+            </Part>
 
-          {/* ---------- Intraday ---------- */}
-          <Section
-            id="intraday"
-            code="INTR"
-            title="Intraday levels and trade plan"
-            where="Intraday"
-            lede="Classic floor-trader pivots and the central pivot range, computed from a basis session: the previous session while the market is open, or the last session when it is closed (giving the next day's levels)."
-          >
-            <Concepts items={CONCEPTS.intraday} />
-            <Sub>How the levels are calculated</Sub>
-            <Formula>{`
-H, L, C        high, low, close of the basis session (5-minute candles)
-Pivot P        (H + L + C) ÷ 3
-CPR            BC = (H + L) ÷ 2,   TC = 2P - BC      (shown low to high)
-R1 = 2P - L          R2 = P + (H - L)          R3 = H + 2 × (P - L)
-S1 = 2P - H          S2 = P - (H - L)          S3 = L - 2 × (H - P)
-Opening range  high and low of the first 15 minutes (three 5-minute candles)
-EMA20          20-period EMA of today's 5-minute closes
-Narrow CPR     (TC - BC) ÷ P below 0.15%   →  trend-day potential
-`}</Formula>
-            <Sub>Bias</Sub>
-            <Defs
-              rows={[
-                ["Bullish", "Price above the pivot, above the top of the CPR, and above the 5-minute 20-EMA."],
-                ["Bearish", "Price below the pivot, below the bottom of the CPR, and below the 5-minute 20-EMA."],
-                ["Neutral", "Anything else: price is inside or chopping around the CPR."],
-              ]}
-            />
-            <Sub>Trade plan</Sub>
-            <Formula>{`
-LONG     entry  = max(price, opening-range high)
-         stop   = highest of BC, opening-range low (or S1), S1
-         T1     = R1 if entry is below R1, else R2;     T2 = the next level up
-SHORT    mirror image on the low side with S levels
-WAIT     entry  = TC (breakout trigger),  stop = BC,  targets R1 and R2
+            <Part
+              id="portfolio"
+              title="Portfolio risk"
+              where={page("/portfolio", "Portfolio")}
+              lede="Everything is worked out in your browser from your holdings and the latest quotes, except beta, which the server works out from past prices."
+            >
+              <Sub>Concepts</Sub>
+              <Concepts items={CONCEPTS.portfolio} />
+              <Sub>Formulas</Sub>
+              <Rows
+                lift
+                rows={[
+                  ["Value", "Quantity × last price. If a quote is missing, your cost is used."],
+                  ["Total profit", "Value − amount invested, over the holdings that have a price"],
+                  ["Today's profit", "Quantity × today's price change"],
+                  ["Weight", "Value of the holding ÷ value of the portfolio"],
+                  ["Five largest", "Sum of the five largest weights"],
+                  ["HHI", "Σ weight²"],
+                  ["Acts like this many", "1 ÷ HHI, the number of equal holdings the portfolio behaves like"],
+                  ["Sector mix", "Value of the holdings added up by sector"],
+                  [
+                    "Beta of a stock",
+                    "Covariance of stock and Nifty ÷ variance of the Nifty\nDaily returns over 1 year, on dates both have. It needs 60 or more.",
+                  ],
+                  [
+                    "Beta of the portfolio",
+                    "Σ weight × beta, re-weighted over the holdings that have a beta. Shown only when they make up 60% or more of the value.",
+                  ],
+                  ["Concentrated", "The largest holding is over 25%, or the five largest over 70%, or one sector over 40%"],
+                ]}
+              />
+              <Examples items={EXAMPLES.portfolio} />
+              <Note>
+                Beta is worked out here because the published figure for Indian stocks proved unreliable. Your holdings are
+                kept only in your browser.
+              </Note>
+            </Part>
 
-Risk     |entry - stop| points          Reward   |T1 - entry| points
-R:R      reward ÷ risk
-P&L      points × lot size     NIFTY 75 · BANKNIFTY 35 · FINNIFTY 65 · MIDCPNIFTY 140 · SENSEX 20
-`}</Formula>
-            <Examples items={EXAMPLES.intraday} />
-          </Section>
+            <Part
+              id="scans"
+              title="Strongest trends, and moves after results"
+              where={
+                <>
+                  {page("/", "Today")}, {page("/earnings", "Earnings")} and stock pages
+                </>
+              }
+              lede="Two quick studies: a ranking of the Nifty 50 by price trend alone, and how each stock has moved after its own results."
+            >
+              <Sub>Concepts</Sub>
+              <Concepts items={CONCEPTS.scans} />
+              <Sub>Trend score</Sub>
+              <Rows
+                lift
+                rows={[
+                  [
+                    "Averages",
+                    "Price against the 50 day average: ±0.20\nPrice against the 200 day average: ±0.15\n50 day average against the 200 day: ±0.15",
+                  ],
+                  ["3 month return", "Return ÷ 25%, kept between −1 and 1, × 0.25"],
+                  ["RSI", "+0.15 below 32, −0.15 above 72"],
+                  ["MACD", "+0.10 if the histogram is above zero, otherwise −0.10"],
+                  ["Trend score", "The sum, kept between −1 and 1 and shown × 100. The top 6 are listed."],
+                ]}
+              />
+              <Sub>Moves after results</Sub>
+              <Rows
+                lift
+                rows={[
+                  ["Dates", "Past board meetings for results, from the NSE. Up to 8 are kept."],
+                  ["Move", "(first close after the day of results ÷ last close before it − 1) × 100"],
+                  ["Summary", "Times risen, usual move ignoring direction, best and worst. It needs 3 or more results."],
+                  ["Earnings against estimates", "The gap reported by Yahoo Finance between actual and expected earnings per share, in %"],
+                ]}
+              />
+              <Examples items={EXAMPLES.scans} />
+              <Note>
+                Measuring from the close before to the first close after catches the move whether results come out during
+                market hours or after the close.
+              </Note>
+            </Part>
 
-          {/* ---------- Options ---------- */}
-          <Section
-            id="options"
-            code="OPTS"
-            title="Options and open interest"
-            where="Intraday"
-            lede="Built from the NSE option chain for the nearest weekly expiry (NIFTY, BANKNIFTY, FINNIFTY and MIDCPNIFTY; SENSEX options trade on BSE and are not covered)."
-          >
-            <Concepts items={CONCEPTS.options} />
-            <Sub>How it is calculated</Sub>
-            <Formula>{`
-PCR           total put open interest ÷ total call open interest
-Read          1.3 or more put-heavy (support below) · 0.75 or less call-heavy (resistance above) · else balanced
-Resistance    strike with the most call OI        (call writers defend it)
-Support       strike with the most put OI         (put writers defend it)
-Max pain      for every strike P:
-                pain(P) = Σ callOI(K) × max(0, P - K) + Σ putOI(K) × max(0, K - P)
-              max pain = the strike with the lowest pain(P)
-Table         the 14 strikes closest to spot
-`}</Formula>
-            <Examples items={EXAMPLES.options} />
-          </Section>
+            <Part
+              id="watchlist"
+              title="Watchlist signals and alerts"
+              where={page("/watchlist", "Watchlist")}
+              lede="Checked in your browser against each new quote, while the page is open."
+            >
+              <Sub>Concepts</Sub>
+              <Concepts items={CONCEPTS.watchlist} />
+              <Sub>Rules</Sub>
+              <Rows
+                lift
+                rows={[
+                  ["Big mover", "Up or down 3% or more on the day"],
+                  ["Near its high", "Price at 97% of the 52 week high or above"],
+                  ["Near its low", "Price at 103% of the 52 week low or below"],
+                  ["Alert above", "Reached when the price is at or above your level"],
+                  ["Alert below", "Reached when the price is at or below your level"],
+                ]}
+              />
+              <Examples items={EXAMPLES.watchlist} />
+            </Part>
 
-          {/* ---------- Rotation ---------- */}
-          <Section
-            id="rotation"
-            code="ROTN"
-            title="Sector rotation"
-            where="Rotation"
-            lede="Twelve NSE sector indices measured against the NIFTY 50 on six months of daily closes, then placed on a Relative Rotation Graph."
-          >
-            <Concepts items={CONCEPTS.rotation} />
-            <Sub>How it is calculated</Sub>
-            <Formula>{`
-Returns       1M = last 21 sessions · 3M = 63 · 6M = the whole series
-RS            sector return - NIFTY 50 return over the same window
-RS level      3M RS                 (x axis)
-RS momentum   1M RS - 3M RS         (y axis; positive = improving)
-Quadrant      RS ≥ 0 and momentum ≥ 0  Leading      RS ≥ 0 and momentum < 0  Weakening
-              RS < 0 and momentum < 0  Lagging      RS < 0 and momentum ≥ 0  Improving
-Rank score    0.5 × RS3M + 0.3 × RS1M + 0.2 × RS6M
-`}</Formula>
-            <Examples items={EXAMPLES.rotation} />
-            <Note>Sectors: Bank, IT, Auto, Pharma, FMCG, Metal, Realty, Energy, Fin Services, PSU Bank, Media, Infra.</Note>
-          </Section>
+            <Part
+              id="limits"
+              title="Limitations"
+              lede="Knowing where the numbers are weak matters as much as knowing how they are built."
+            >
+              <div className="mt-8">
+                <Rows
+                  rows={[
+                    ["Delays", "Prices can lag the exchange by up to 15 minutes. Good for research, not for fast trading."],
+                    [
+                      "Data quality",
+                      "Free company figures for Indian stocks can be incomplete or old. A missing figure is skipped. When a whole part has none, confidence in the score is lower.",
+                    ],
+                    ["Coverage", "The screener and the sector medians cover about 130 large and mid sized companies, not the full market."],
+                    ["Sectors", "Sectors are broad, so conglomerates and unusual businesses can end up with poor peers."],
+                    [
+                      "Scoring bands",
+                      "The bands are sensible rules of thumb. They were not fitted to or tested on past returns.",
+                    ],
+                    [
+                      "Shapes and projections",
+                      "Chart shapes describe what is more likely, and AI models can be wrong or change their answer. Treat both as background.",
+                    ],
+                    ["Moves after results", "These are plain price changes. They are not adjusted for how the market moved that day."],
+                    [
+                      "Ownership",
+                      "Pledged promoter shares, and the split between foreign and domestic holders, are not in the free data, so they are not scored.",
+                    ],
+                  ]}
+                />
+              </div>
+            </Part>
 
-          {/* ---------- Market ---------- */}
-          <Section
-            id="market"
-            code="MKT"
-            title="Breadth, VIX, flows and the market pulse"
-            where="Dashboard · Markets"
-            lede="The market-wide readings that frame every single-stock decision: how broad the move is, how nervous options traders are, and what institutions and global markets are doing."
-          >
-            <Concepts items={CONCEPTS.market} />
-            <Sub>How it is calculated</Sub>
-            <Formula>{`
-% advancing      advances ÷ (advances + declines) × 100
-Mood             66+ Risk-on · 55+ Constructive · 45+ Mixed · 33+ Cautious · below Risk-off
-Heatmap          colour depth = min(1, |% change| ÷ 3); tiles reach full colour at ±3%
-Front headline   NIFTY 50 move + best and worst sector index of the day + % advancing
-`}</Formula>
-            <Sub>Pulse anomalies (flagged when the day&apos;s move reaches the threshold; high severity at 1.8×)</Sub>
-            <Defs
-              rows={[
-                ["Equities", "S&P 500 1.2% · Nasdaq 1.5% · Dow 1.2% · FTSE 1.2% · DAX 1.4% · Nikkei 1.5% · Hang Seng 1.5%"],
-                ["US futures", "S&P futures 1.0% · Nasdaq futures 1.2%"],
-                ["FX, rates, commodities", "USD/INR 0.4% · US 10Y yield 2.0% · Brent 2.5% · Gold 1.5% · Bitcoin 4.0%"],
-                ["India VIX", "Level 20 or more = high · a move of 8% or more = medium"],
-                ["FII flows", "Net ₹3,000 Cr or more = medium · ₹6,000 Cr or more = high"],
-                ["Tug of war", "FII net selling above ₹1,000 Cr while DII net buying above ₹1,000 Cr"],
-              ]}
-            />
-            <Formula>{`
-Day brief    US average move  > +0.3% firm, < -0.3% weak, else flat
-             US futures       ±0.2%      Asia average  ±0.3%
-             Rupee mentioned only if USD/INR moves more than 0.15%
-`}</Formula>
-            <Examples items={EXAMPLES.market} />
-          </Section>
-
-          {/* ---------- Portfolio ---------- */}
-          <Section
-            id="portfolio"
-            code="RISK"
-            title="Portfolio risk"
-            where="Portfolio"
-            lede="Everything is computed in your browser from your holdings and live quotes, except beta, which the server computes from price history."
-          >
-            <Concepts items={CONCEPTS.portfolio} />
-            <Sub>How it is calculated</Sub>
-            <Formula>{`
-Value           quantity × last price;   total P&L = value - invested;   day P&L = quantity × day change
-Weight          position value ÷ portfolio value
-Top-5 weight    sum of the five largest weights
-HHI             Σ weight²
-Effective N     1 ÷ HHI          (how many equal-sized positions the book behaves like)
-Sector mix      position values grouped by sector
-
-Stock beta      cov(stock, NIFTY) ÷ var(NIFTY), daily returns over 1 year on matching dates
-                (needs 60+ common days)
-Portfolio beta  Σ weight × beta, re-weighted over names that have a beta;
-                shown only when those names cover 60% or more of the value
-
-Concentrated    largest position > 25%, or top-5 > 70%, or one sector > 40%
-`}</Formula>
-            <Examples items={EXAMPLES.portfolio} />
-            <Note>
-              Beta is computed in-house because the vendor beta for Indian listings proved unreliable. Positions are stored
-              only in your browser.
-            </Note>
-          </Section>
-
-          {/* ---------- Scans ---------- */}
-          <Section
-            id="scans"
-            code="SCAN"
-            title="Scans and event studies"
-            where="Dashboard · Earnings"
-            lede="Two quick studies: a technical ranking of the NIFTY 50, and how each stock has historically reacted to its own results."
-          >
-            <Concepts items={CONCEPTS.scans} />
-            <Sub>Top picks (technical scan of the NIFTY 50)</Sub>
-            <Formula>{`
-Trend        ±0.20 price vs 50-DMA · ±0.15 price vs 200-DMA · ±0.15 50-DMA vs 200-DMA
-Momentum     + (3M return ÷ 25, kept within -1..1) × 0.25
-RSI          +0.15 below 32 (oversold) · -0.15 above 72 (overbought)
-MACD         +0.10 if the histogram is positive, else -0.10
-Score        sum kept within -1..1; the top 6 are shown
-`}</Formula>
-            <Sub>Results reactions</Sub>
-            <Formula>{`
-Dates        the last results board meetings from NSE (up to 8 kept)
-Reaction     (first close after the announcement day ÷ last close before it - 1) × 100
-Stats        average, median, % positive, best, worst, average absolute move   (needs 3+ prints)
-EPS surprise Yahoo's reported surprise % (actual vs consensus estimate)
-`}</Formula>
-            <Examples items={EXAMPLES.scans} />
-            <Note>
-              Measuring from the close before to the first close after captures the reaction whether results land during
-              market hours or after the close.
-            </Note>
-          </Section>
-
-          {/* ---------- Watchlist ---------- */}
-          <Section
-            id="watchlist"
-            code="WL"
-            title="Watchlist signals and alerts"
-            where="Watchlist"
-            lede="Checked against live quotes every time they refresh, entirely in your browser."
-          >
-            <Concepts items={CONCEPTS.watchlist} />
-            <Sub>How it is calculated</Sub>
-            <Formula>{`
-Big mover       |day change| ≥ 3%
-Near high       price ≥ 97% of the 52-week high
-Near low        price ≤ 103% of the 52-week low
-Alert above     triggers when price ≥ your level
-Alert below     triggers when price ≤ your level
-`}</Formula>
-            <Examples items={EXAMPLES.watchlist} />
-          </Section>
-
-          {/* ---------- Limitations ---------- */}
-          <Section
-            id="limits"
-            code="LIMS"
-            title="Limitations"
-            lede="Knowing where the numbers are weak matters as much as knowing how they are built."
-          >
-            <Defs
-              rows={[
-                ["Data delays", "Prices can lag the exchange by up to 15 minutes. Good for research, not for high-frequency trading."],
-                [
-                  "Data quality",
-                  "Free fundamentals for Indian listings can be incomplete or stale. A missing field is skipped, which lowers score confidence.",
-                ],
-                ["Coverage", "The screener and sector medians cover about 130 curated large and mid caps, not the full market."],
-                ["Sector labels", "Sectors are broad, so conglomerates and unusual businesses can end up with poor peer groups."],
-                [
-                  "Thresholds are judgement calls",
-                  "The scoring bands are sensible rules of thumb, not values optimised or back-tested on historical returns.",
-                ],
-                [
-                  "Patterns and scenarios",
-                  "Chart patterns describe probabilities, and AI models can be wrong or inconsistent. Both are framed as context, not prediction.",
-                ],
-                ["Event studies", "Results reactions use raw returns and are not adjusted for the market's move on the same day."],
-                ["Ownership", "Promoter pledge and the FII/DII holding split are not available in the free data, so they are not scored."],
-              ]}
-            />
-          </Section>
-
-          {/* ---------- Glossary ---------- */}
-          <Section
-            id="glossary"
-            code="A-Z"
-            title="Glossary A to Z"
-            lede={`All ${GLOSSARY.length} concepts used on the terminal. Select a term to jump to its full explanation.`}
-          >
-            <div className="space-y-4">
-              {GLOSSARY_GROUPS.map((group) => (
-                <div key={group.letter} className="grid grid-cols-[28px_1fr] gap-x-3">
-                  <div className="font-display pt-0.5 text-[22px] leading-none text-primary">{group.letter}</div>
-                  <div className="grid grid-cols-1 gap-x-6 gap-y-1.5 xl:grid-cols-2">
-                    {group.items.map((g) => (
-                      <a key={g.id} href={`#${g.id}`} className="group block rounded px-1.5 py-1 hover:bg-accent/40">
-                        <span className="text-[12px] font-medium text-foreground/90 group-hover:text-primary">{g.term}</span>
-                        <span className="block text-[11.5px] leading-snug text-muted-foreground">{g.short}</span>
-                      </a>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Section>
-
-          <div className="rounded-lg border border-border bg-card px-4 py-3 text-[12px] leading-relaxed text-muted-foreground">
-            None of these calculations produce a buy or sell instruction. Scores are transparent, rule-based and repeatable;
-            AI output is labelled as a scenario. Data comes from free public sources and can be delayed up to 15 minutes. Not
-            investment advice. For data sources and refresh details see the{" "}
-            <Link href="/guide" className="text-primary hover:underline">
-              Guide
-            </Link>
-            .
+            <Part
+              id="glossary"
+              title="Glossary A to Z"
+              lede={`All ${TERMS.length} concepts on this page. Choose one to go to its full explanation.`}
+            >
+              <Glossary terms={TERMS} />
+              <Note>
+                Nothing here is investment advice. Data comes from free public sources and can be delayed by up to 15 minutes.
+                For a shorter introduction, read the {page("/guide", "Guide")}.
+              </Note>
+            </Part>
           </div>
         </div>
       </div>
-    </div>
+    </>
   );
 }

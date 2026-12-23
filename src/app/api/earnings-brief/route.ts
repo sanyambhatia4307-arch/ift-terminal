@@ -15,6 +15,17 @@ export interface EarningsBrief {
   generatedAt: number;
 }
 
+/** First words that many companies share, so one more word is needed to tell them apart. */
+const SHARED = /^(state|bank|indian|india|hindustan|bharat|tata|adani|bajaj|hdfc|icici|sbi|national|united|union|power|oil|general|max|coal|new|jio|shriram|l&t|ultra|sun|dr)$/i;
+
+/** The search is loose, so keep only headlines that name the company. */
+function names(company: string, symbol: string): (n: NewsItem) => boolean {
+  const words = company.replace(/^the\s+/i, "").split(/\s+/);
+  const key = (SHARED.test(words[0] ?? "") ? words.slice(0, 2).join(" ") : (words[0] ?? symbol)).toLowerCase();
+  const ticker = new RegExp(`\\b${symbol.replace(/[^A-Z0-9]/g, ".")}\\b`, "i");
+  return (n) => n.title.toLowerCase().includes(key) || ticker.test(n.title);
+}
+
 export function GET(req: Request) {
   return handle(async () => {
     const sp = new URL(req.url).searchParams;
@@ -26,14 +37,15 @@ export function GET(req: Request) {
       try {
         company = (await getFundamentals(symbol)).name ?? symbol;
       } catch {
-        // index/ETF · keep symbol
+        // index/ETF: keep symbol
       }
+      const aboutIt = names(company, symbol);
       const [resultNews, commentaryNews] = await Promise.all([
         getNews(`${company} quarterly results revenue profit`)
-          .then((n) => n.slice(0, 6))
+          .then((n) => n.filter(aboutIt).slice(0, 6))
           .catch(() => [] as NewsItem[]),
         getNews(`${company} CEO management guidance outlook earnings call`)
-          .then((n) => n.slice(0, 6))
+          .then((n) => n.filter(aboutIt).slice(0, 6))
           .catch(() => [] as NewsItem[]),
       ]);
       const summary = await generateEarningsBrief(

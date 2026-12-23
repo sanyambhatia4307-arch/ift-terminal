@@ -1,11 +1,16 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
 import axios from "axios";
+import type { EarningsEntry } from "@/app/api/earnings/route";
 import type { AnalysisResult } from "@/lib/analysis/engine";
+import type { ForecastResult } from "@/lib/analysis/forecast";
+import type { MarketPulse } from "@/lib/analysis/pulse";
 import type { IndicesPayload } from "@/lib/market";
 import type { RotationPayload } from "@/lib/analysis/rotation";
+import type { TopPick } from "@/lib/analysis/top-picks";
 import type { ScreenerPayload } from "@/lib/screener";
+import type { LargeDeal } from "@/lib/sources/nse";
 import type {
   ChartResult,
   EstimatesData,
@@ -26,7 +31,7 @@ interface Envelope<T> {
   error?: string;
 }
 
-async function get<T>(url: string): Promise<T> {
+export async function get<T>(url: string): Promise<T> {
   const res = await axios.get<Envelope<T>>(url);
   if (!res.data.ok) throw new Error(res.data.error ?? "Request failed");
   return res.data.data;
@@ -74,6 +79,8 @@ export function useQuotes(symbols: string[]) {
       get<StockQuote[]>(`/api/quotes?symbols=${encodeURIComponent(symbols.join(","))}`),
     enabled: symbols.length > 0,
     refetchInterval: 45_000,
+    // Adding or removing one stock keeps the prices of the others on screen.
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -193,5 +200,81 @@ export function useSymbolSearch(q: string) {
     queryFn: () => get<SearchResult[]>(`/api/search?q=${encodeURIComponent(q)}`),
     enabled: q.trim().length >= 2,
     staleTime: 10 * 60 * 1000,
+  });
+}
+
+/** World markets, fund flows, India VIX and anything unusual today. */
+export function usePulse() {
+  return useQuery({
+    queryKey: ["pulse"],
+    queryFn: () => get<MarketPulse>("/api/pulse"),
+    refetchInterval: 2 * 60 * 1000,
+    staleTime: 60_000,
+  });
+}
+
+export interface ConstituentsPayload {
+  index: string;
+  supported: boolean;
+  stocks: StockQuote[];
+}
+
+export function useConstituents(index: string) {
+  return useQuery({
+    queryKey: ["constituents", index],
+    queryFn: () => get<ConstituentsPayload>(`/api/constituents?index=${encodeURIComponent(index)}`),
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  });
+}
+
+/** Bulk and block deals the exchange reported for the latest day. */
+export function useDeals() {
+  return useQuery({
+    queryKey: ["deals"],
+    queryFn: () => get<{ asOn: string; deals: LargeDeal[] }>("/api/deals"),
+    refetchInterval: 5 * 60 * 1000,
+    staleTime: 2 * 60 * 1000,
+  });
+}
+
+export function useTopPicks() {
+  return useQuery({
+    queryKey: ["top-picks"],
+    queryFn: () => get<TopPick[]>("/api/top-picks"),
+    staleTime: 15 * 60 * 1000,
+    refetchInterval: 30 * 60 * 1000,
+  });
+}
+
+export function useEarnings() {
+  return useQuery({
+    queryKey: ["earnings"],
+    queryFn: () => get<EarningsEntry[]>("/api/earnings"),
+    staleTime: 60 * 60 * 1000,
+  });
+}
+
+export function useForecast(symbol: string | undefined, horizon = 30, enabled = true) {
+  return useQuery({
+    queryKey: ["forecast", symbol, horizon],
+    queryFn: () => get<ForecastResult>(`/api/forecast/${encodeURIComponent(symbol!)}?horizon=${horizon}`),
+    enabled: !!symbol && enabled,
+    staleTime: 10 * 60 * 1000,
+    retry: 0,
+  });
+}
+
+/** One day line per symbol, for the small lines in tables. */
+export function useSparks(symbols: string[]): Record<string, ChartResult | undefined> {
+  return useQueries({
+    queries: symbols.map((s) => ({
+      queryKey: ["chart", s, "1d", "15m"],
+      queryFn: () => get<ChartResult>(`/api/chart/${encodeURIComponent(s)}?range=1d&interval=15m`),
+      staleTime: 60_000,
+      refetchInterval: 5 * 60_000,
+      retry: 0,
+    })),
+    combine: (rs) => Object.fromEntries(rs.map((r, i) => [symbols[i], r.data])),
   });
 }

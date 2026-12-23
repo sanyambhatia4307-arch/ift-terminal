@@ -1,72 +1,80 @@
-import {
-  BookOpen,
-  Briefcase,
-  CalendarClock,
-  Coins,
-  Crosshair,
-  GitCompareArrows,
-  Globe2,
-  LayoutDashboard,
-  ListChecks,
-  Newspaper,
-  Radar,
-  Rocket,
-  Sigma,
-  Telescope,
-} from "lucide-react";
-
 export interface NavItem {
   href: string;
   label: string;
-  icon: typeof LayoutDashboard;
-  /** One line shown in the command palette. */
-  hint?: string;
+  /** One line shown in the menus and the search box. */
+  hint: string;
 }
 
-/** Single source of truth for navigation, grouped the way an analyst works. */
-export const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
+export interface NavGroup {
+  label: string;
+  items: NavItem[];
+}
+
+/** Single source of truth for navigation: top row, phone sheet, search and footer. */
+export const NAV_GROUPS: NavGroup[] = [
   {
     label: "Overview",
     items: [
-      { href: "/", label: "Dashboard", icon: LayoutDashboard, hint: "Today's market at a glance" },
-      { href: "/markets", label: "Markets", icon: Globe2, hint: "Breadth, heatmap, movers, sectors, deals" },
-      { href: "/rotation", label: "Rotation", icon: Radar, hint: "Which sectors lead or lag the NIFTY 50" },
+      { href: "/", label: "Today", hint: "The whole market on one page" },
+      { href: "/markets", label: "Markets", hint: "Indices, movers and block deals" },
+      { href: "/rotation", label: "Rotation", hint: "Which sectors are gaining strength" },
     ],
   },
   {
     label: "Research",
     items: [
-      { href: "/screener", label: "Screener", icon: Telescope, hint: "Filter and rank stocks by value, quality, growth, momentum" },
-      { href: "/compare", label: "Compare", icon: GitCompareArrows, hint: "Stocks side by side, rebased performance" },
-      { href: "/earnings", label: "Earnings", icon: CalendarClock, hint: "Results calendar and past reactions" },
-      { href: "/ipos", label: "IPOs", icon: Rocket, hint: "Pipeline, valuations and DRHP risk flags" },
-      { href: "/news", label: "News", icon: Newspaper, hint: "Indian market headlines, every 5 min" },
+      { href: "/screener", label: "Screener", hint: "Filter and rank stocks on value, quality, growth and momentum" },
+      { href: "/compare", label: "Compare", hint: "Two to four stocks side by side" },
+      { href: "/earnings", label: "Earnings", hint: "Result dates and past reactions" },
+      { href: "/ipos", label: "IPOs", hint: "The pipeline, valuations and risk flags" },
+      { href: "/news", label: "News", hint: "Indian market headlines by topic" },
     ],
   },
   {
     label: "Trading",
     items: [
-      { href: "/intraday", label: "Intraday", icon: Crosshair, hint: "Pivots, CPR, trade plan and option OI" },
-      { href: "/commodities", label: "Commodities", icon: Coins, hint: "Gold, silver, crude and more in rupees" },
+      { href: "/intraday", label: "Intraday", hint: "Levels, a plan and the option chain for index trades" },
+      { href: "/commodities", label: "Commodities", hint: "Gold, silver, crude and metals in rupees" },
     ],
   },
   {
     label: "Yours",
     items: [
-      { href: "/portfolio", label: "Portfolio", icon: Briefcase, hint: "Live P&L, concentration and beta" },
-      { href: "/watchlist", label: "Watchlist", icon: ListChecks, hint: "Your stocks, signals and price alerts" },
+      { href: "/portfolio", label: "Portfolio", hint: "Holdings, profit and risk" },
+      { href: "/watchlist", label: "Watchlist", hint: "Stocks you follow and price alerts" },
+    ],
+  },
+  {
+    label: "Learn",
+    items: [
+      { href: "/guide", label: "Guide", hint: "How to use the terminal" },
+      { href: "/methodology", label: "Methodology", hint: "How every number is worked out" },
     ],
   },
 ];
 
-export const GUIDE_ITEM: NavItem = { href: "/guide", label: "Guide", icon: BookOpen, hint: "How the terminal works" };
-export const METHOD_ITEM: NavItem = { href: "/methodology", label: "Methodology", icon: Sigma, hint: "Every formula and financial concept explained" };
+export const NAV: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
 
-/** Reference pages shown below the main groups. */
-export const REFERENCE_ITEMS: NavItem[] = [GUIDE_ITEM, METHOD_ITEM];
+const byHref = (href: string) => NAV.find((n) => n.href === href)!;
+const group = (label: string) => NAV_GROUPS.find((g) => g.label === label)!.items;
 
-export const NAV: NavItem[] = [...NAV_GROUPS.flatMap((g) => g.items), ...REFERENCE_ITEMS];
+/** The top row on wide screens: three direct links, then three menus. */
+export const TOP_LINKS: NavItem[] = ["/", "/markets", "/screener"].map(byHref);
+export const TOP_MENUS: Array<{ label: string; groups: NavGroup[] }> = [
+  {
+    label: "Research",
+    groups: [{ label: "", items: [byHref("/rotation"), ...group("Research").filter((i) => i.href !== "/screener")] }],
+  },
+  { label: "Trading", groups: [{ label: "", items: group("Trading") }] },
+  {
+    label: "Yours",
+    groups: [
+      { label: "", items: group("Yours") },
+      { label: "Learn", items: group("Learn") },
+    ],
+  },
+];
 
 export function isActive(pathname: string, href: string): boolean {
-  return href === "/" ? pathname === "/" : pathname.startsWith(href);
+  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }

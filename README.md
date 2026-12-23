@@ -1,4 +1,4 @@
-# IFT — Indian Financial Intelligence Terminal
+# IFT, Indian Financial Intelligence Terminal
 
 An institutional-grade market intelligence terminal for Indian equities. Dark Bloomberg-style UI, dense data panels, live free-data feeds (NSE, Yahoo Finance, RSS), and a dual-model AI layer that reads charts and news.
 
@@ -55,11 +55,11 @@ cd "/Users/sanyambhatia/Documents/Finance Project" && git status
 
 Seven explainable pillars scored 0 to 100, with no black-box Buy/Sell label. Four are backed by real fundamental data:
 
-- **Valuation** — P/E and P/B scored *relative to the sector median* (not absolute) plus PEG
-- **Quality** — leads with **ROCE** and **cash conversion** (FCF/PAT), then ROE and margins
-- **Growth** — multi-year revenue and earnings **CAGR plus consistency**, not one noisy YoY print
-- **Sentiment** — leads with **analyst estimate revisions** (30d up vs down), then the AI read
-- Momentum, Financial Strength, Risk — technical and balance-sheet driven
+- **Valuation**: P/E and P/B scored *relative to the sector median* (not absolute) plus PEG
+- **Quality**: leads with **ROCE** and **cash conversion** (FCF/PAT), then ROE and margins
+- **Growth**: multi-year revenue and earnings **CAGR plus consistency**, not one noisy YoY print
+- **Sentiment**: leads with **analyst estimate revisions** (30d up vs down), then the AI read
+- Momentum, Financial Strength, Risk: technical and balance-sheet driven
 
 ---
 
@@ -127,7 +127,7 @@ npm run dev                              # http://localhost:3000
 
 ```
 OPENROUTER_API_KEY=sk-or-v1-…
-OPENROUTER_FREE_MODEL=openai/gpt-oss-120b:free
+OPENROUTER_FREE_MODEL=google/gemma-4-31b-it:free
 OPENROUTER_PAID_MODEL_A=deepseek/deepseek-v4-flash
 OPENROUTER_PAID_MODEL_B=openai/gpt-4o-mini
 LLM_PAID_DAILY_TOKENS=1000000

@@ -1,58 +1,48 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, IBM_Plex_Mono, Instrument_Serif } from "next/font/google";
+import { Archivo } from "next/font/google";
 import { Providers } from "@/app/providers";
 import { BackToTop } from "@/components/shell/BackToTop";
-import { MobileTabBar } from "@/components/shell/MobileTabBar";
-import { RouteProgress } from "@/components/shell/RouteProgress";
-import { Sidebar } from "@/components/shell/Sidebar";
-import { TickerTape } from "@/components/shell/TickerTape";
-import { TopBar } from "@/components/shell/TopBar";
+import { CommandSearch } from "@/components/shell/CommandSearch";
+import { Dock } from "@/components/shell/Dock";
+import { Footer } from "@/components/shell/Footer";
+import { Header } from "@/components/shell/Header";
+import { SkyPhase } from "@/components/shell/SkyPhase";
+import { SKY_SCRIPT } from "@/lib/session";
 import "./globals.css";
 
-const geist = Geist({ subsets: ["latin"], variable: "--font-geist" });
-const serif = Instrument_Serif({
-  subsets: ["latin"],
-  weight: "400",
-  style: ["normal", "italic"],
-  variable: "--font-instrument-serif",
-});
-const plexMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-plex-mono",
-});
+const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-archivo" });
 
 export const metadata: Metadata = {
-  title: "IFT · Indian Financial Intelligence Terminal",
+  title: { default: "IFT, the Indian market on one page", template: "%s | IFT" },
   description:
-    "Institutional-grade market intelligence terminal for Indian equities: live indices, movers, research, news and watchlists.",
+    "Indian Financial Intelligence Terminal: live indices, movers, a stock screener, research on every company, results, news, a portfolio and a watchlist for Indian equities.",
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 5,
-  themeColor: "#161719",
+  viewportFit: "cover",
+  themeColor: "#f4f6f8",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${geist.variable} ${plexMono.variable} ${serif.variable}`}>
-      <body className="font-sans antialiased">
+    <html lang="en" className={archivo.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: SKY_SCRIPT }} />
+      </head>
+      <body>
+        <a className="skip" href="#main">
+          Skip to the page
+        </a>
         <Providers>
-          <RouteProgress />
-          <div className="flex h-dvh flex-col overflow-hidden">
-            <TopBar />
-            <TickerTape />
-            <div className="flex min-h-0 flex-1">
-              <Sidebar />
-              <main className="min-w-0 flex-1 overflow-y-auto pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">
-                {children}
-              </main>
-            </div>
-          </div>
-          <MobileTabBar />
+          <SkyPhase />
+          <Header />
+          <main id="main">{children}</main>
+          <Footer />
+          <Dock />
           <BackToTop />
+          <CommandSearch />
         </Providers>
       </body>
     </html>

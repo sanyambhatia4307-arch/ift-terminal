@@ -14,7 +14,7 @@ async function fetchRss(url: string, fallbackSource: string): Promise<NewsItem[]
   const res = await fetch(url, {
     headers: { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" },
     cache: "no-store",
-    signal: AbortSignal.timeout(10_000),
+    signal: AbortSignal.timeout(8_000),
   });
   if (!res.ok) throw new Error(`RSS ${url} -> ${res.status}`);
   const xml = await res.text();
@@ -33,32 +33,76 @@ async function fetchRss(url: string, fallbackSource: string): Promise<NewsItem[]
   });
 }
 
+/** The last good answer of each feed, so that one failed request does not empty the page. */
+const lastGood = new Map<string, { items: NewsItem[]; at: number }>();
+const KEEP_FOR = 6 * 3_600_000;
+const KEEP_FEEDS = 60;
+
+async function feed(url: string, name: string): Promise<NewsItem[]> {
+  try {
+    const items = await fetchRss(url, name).catch(() => fetchRss(url, name));
+    lastGood.delete(url);
+    lastGood.set(url, { items, at: Date.now() });
+    if (lastGood.size > KEEP_FEEDS) lastGood.delete(lastGood.keys().next().value as string);
+    return items;
+  } catch (err) {
+    const old = lastGood.get(url);
+    if (old && Date.now() - old.at < KEEP_FOR) return old.items;
+    throw err;
+  }
+}
+
 export function googleNewsRss(query: string): Promise<NewsItem[]> {
-  const url = `https://news.google.com/rss/search?q=${encodeURIComponent(
-    query
-  )}&hl=en-IN&gl=IN&ceid=IN:en`;
-  return fetchRss(url, "Google News");
+  return feed(`https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=en-IN&gl=IN&ceid=IN:en`, "Google News");
 }
 
 export function etMarketsRss(): Promise<NewsItem[]> {
-  return fetchRss(
+  return feed(
     "https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms",
     "ET Markets"
   );
 }
 
-/** Aggregate, dedupe near-identical headlines, newest first. */
+const OLD = 45 * 86_400_000;
+
+/** Pages that list prices or results for a company. Google files them as news, but there is no story in them. */
+const NOT_A_STORY =
+  /(monthly|yearly|quarterly) (results|earnings)[, ].*(earnings for|financial summary)|target share price,|share price prediction|market cap [-\u2013] (bse|nse):|stock price & chart|live price, market cap|share price today - .* on nse|option chain: live|^compare .+ with /i;
+
+/** Words that say nothing about the subject of a search */
+const COMMON = new Set(
+  "share shares stock stocks price market markets india indian bank limited ltd industries technologies company nse bse listing news and the".split(" ")
+);
+
+/**
+ * Google ranks by relevance and goes back years. So the last week is asked for
+ * as well, where a story has to name the subject because those matches are
+ * looser, and old stories are dropped when enough recent ones are left.
+ */
+async function recentFirst(query: string, window: string): Promise<NewsItem[]> {
+  const subject = query.toLowerCase().split(/[^a-z0-9&]+/).filter((w) => w.length > 2 && !COMMON.has(w));
+  const [any, week] = await Promise.all([
+    googleNewsRss(query),
+    googleNewsRss(`${query} when:${window}`).catch(() => [] as NewsItem[]),
+  ]);
+  const named = week.filter((n) => !subject.length || subject.some((w) => n.title.toLowerCase().includes(w)));
+  const all = [...any, ...named].filter((n) => !NOT_A_STORY.test(n.title));
+  const recent = all.filter((n) => Date.now() - Date.parse(n.publishedAt) < OLD);
+  return recent.length >= 8 ? recent : all;
+}
+
+/** Aggregate, dedupe near-identical headlines, newest first. An empty list means that nothing matched. */
 export async function aggregatedNews(query?: string): Promise<NewsItem[]> {
   const feeds = query
-    ? [googleNewsRss(query)]
-    : [googleNewsRss("indian stock market nifty sensex"), etMarketsRss()];
+    ? [recentFirst(query, "7d")]
+    : [recentFirst("indian stock market nifty sensex", "1d"), etMarketsRss()];
 
   const settled = await Promise.allSettled(feeds);
   const all = settled
     .filter((r): r is PromiseFulfilledResult<NewsItem[]> => r.status === "fulfilled")
     .flatMap((r) => r.value);
 
-  if (all.length === 0) throw new Error("All news sources failed");
+  if (settled.every((r) => r.status === "rejected")) throw new Error("All news sources failed");
 
   const seen = new Set<string>();
   const deduped = all.filter((item) => {

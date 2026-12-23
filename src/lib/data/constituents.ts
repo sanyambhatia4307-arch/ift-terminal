@@ -13,7 +13,7 @@ export const INDEX_CONSTITUENTS: Record<string, string[]> = {
     "PNB", "BANKBARODA", "CANBK", "FEDERALBNK", "IDFCFIRSTB", "AUBANK",
   ],
   "NIFTY IT": [
-    "TCS", "INFY", "HCLTECH", "WIPRO", "TECHM", "LTIM", "MPHASIS",
+    "TCS", "INFY", "HCLTECH", "WIPRO", "TECHM", "LTM", "MPHASIS",
     "COFORGE", "PERSISTENT", "LTTS",
   ],
   "NIFTY AUTO": [

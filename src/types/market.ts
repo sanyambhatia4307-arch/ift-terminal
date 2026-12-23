@@ -175,9 +175,18 @@ export interface EstimatesData {
   revisionTrend?: "up" | "down" | "flat";
 }
 
+export interface FinancialQuarter {
+  /** Last day of the quarter */
+  date: string;
+  revenue?: number;
+  netIncome?: number;
+}
+
 export interface FinancialsData {
   symbol: string;
   years: FinancialYear[]; // chronological (oldest first)
+  /** Up to five, oldest first, from the same statements as the years */
+  quarters: FinancialQuarter[];
   revenueCagr?: number; // % over the available window
   earningsCagr?: number; // %
   latestRoce?: number;
@@ -220,6 +229,6 @@ export interface FundamentalsData {
   targetMeanPrice?: number;
   recommendationKey?: string;
   numberOfAnalysts?: number;
-  quarterlyResults?: Array<{ period: string; revenue?: number; earnings?: number }>;
-  yearlyResults?: Array<{ period: string; revenue?: number; earnings?: number }>;
+  /** Currency of revenue, profit, cash and debt. Infosys and HCL report in US dollars. */
+  financialCurrency?: string;
 }

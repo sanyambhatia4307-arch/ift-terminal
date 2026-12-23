@@ -1,4 +1,5 @@
 import type {
+  Candle,
   IndexQuote,
   MarketStatusInfo,
   Mover,
@@ -9,63 +10,85 @@ import type {
 } from "@/types/market";
 
 /**
- * NSE's public JSON API sits behind Akamai. Some endpoints respond bare;
- * others need cookies acquired from a landing page. We keep one short-lived
- * session per server process and retry once with a fresh session on 401/403.
+ * NSE's public JSON API sits behind Akamai. Some endpoints answer directly,
+ * others need the cookies of a landing page. We keep one short session per
+ * address and server process, and try once more with a fresh one.
+ *
+ * In December 2026 the exchange began sending visitors from nseindia.com to
+ * nseindia.in. A redirected call loses its cookies, so the new address goes
+ * first and the old one stays as the second choice.
  */
-
-const BASE = "https://www.nseindia.com";
+const HOSTS = ["https://www.nseindia.in", "https://www.nseindia.com"];
 const SESSION_TTL_MS = 4 * 60 * 1000;
+/** All attempts for one call together, so a silent exchange never holds a page up. */
+const DEADLINE_MS = 14_000;
 
 const BROWSER_HEADERS: Record<string, string> = {
   "User-Agent":
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
   Accept: "*/*",
   "Accept-Language": "en-US,en;q=0.9",
-  Referer: "https://www.nseindia.com/",
 };
 
-let session: { cookie: string; fetchedAt: number } | null = null;
+const sessions = new Map<string, { cookie: string; fetchedAt: number }>();
 
-async function getCookie(force = false): Promise<string> {
-  if (!force && session && Date.now() - session.fetchedAt < SESSION_TTL_MS) {
-    return session.cookie;
-  }
-  const res = await fetch(`${BASE}/market-data/live-equity-market`, {
-    headers: { ...BROWSER_HEADERS, Accept: "text/html,application/xhtml+xml" },
+function liveCookie(host: string): string | undefined {
+  const s = sessions.get(host);
+  return s && Date.now() - s.fetchedAt < SESSION_TTL_MS ? s.cookie : undefined;
+}
+
+async function freshCookie(host: string, signal: AbortSignal): Promise<string> {
+  const res = await fetch(`${host}/market-data/live-equity-market`, {
+    headers: { ...BROWSER_HEADERS, Referer: `${host}/`, Accept: "text/html,application/xhtml+xml" },
     cache: "no-store",
+    signal,
   });
   const cookie = res.headers
     .getSetCookie()
     .map((c) => c.split(";")[0])
     .join("; ");
-  session = { cookie, fetchedAt: Date.now() };
+  sessions.set(host, { cookie, fetchedAt: Date.now() });
   return cookie;
 }
 
+/** The endpoint itself is missing, so asking again cannot help. */
+class NotThere extends Error {}
+
 async function nseJson<T>(path: string): Promise<T> {
-  // First try bare · several endpoints (allIndices, marketStatus) allow it.
-  const attempt = async (cookie?: string) => {
-    const res = await fetch(`${BASE}${path}`, {
+  const deadline = AbortSignal.timeout(DEADLINE_MS);
+  const within = (ms: number) => AbortSignal.any([deadline, AbortSignal.timeout(ms)]);
+
+  const attempt = async (host: string, cookie?: string) => {
+    const res = await fetch(`${host}${path}`, {
       headers: {
         ...BROWSER_HEADERS,
+        Referer: `${host}/`,
         Accept: "application/json",
         ...(cookie ? { Cookie: cookie } : {}),
       },
       cache: "no-store",
-      signal: AbortSignal.timeout(10_000),
+      signal: within(8_000),
     });
+    if (res.status === 404) throw new NotThere(`NSE ${path} -> 404`);
     if (!res.ok) throw new Error(`NSE ${path} -> ${res.status}`);
     const text = await res.text();
     if (text.trimStart().startsWith("<")) throw new Error(`NSE ${path} -> HTML block page`);
     return JSON.parse(text) as T;
   };
 
-  try {
-    return await attempt(session?.cookie);
-  } catch {
-    return attempt(await getCookie(true));
+  let last: unknown;
+  for (const host of HOSTS) {
+    for (const cookie of [async () => liveCookie(host), () => freshCookie(host, within(5_000))]) {
+      try {
+        return await attempt(host, await cookie());
+      } catch (err) {
+        if (err instanceof NotThere) throw err;
+        last = err;
+        if (deadline.aborted) throw err;
+      }
+    }
   }
+  throw last;
 }
 
 interface NseIndexRow {
@@ -115,6 +138,47 @@ function toIndexQuote(row: NseIndexRow): IndexQuote {
 export async function nseAllIndices(): Promise<IndexQuote[]> {
   const data = await nseJson<{ data: NseIndexRow[] }>("/api/allIndices");
   return data.data.map(toIndexQuote);
+}
+
+interface NseIndexDay {
+  EOD_TIMESTAMP: string; // 22-DEC-2026
+  EOD_OPEN_INDEX_VAL: number;
+  EOD_HIGH_INDEX_VAL: number;
+  EOD_LOW_INDEX_VAL: number;
+  EOD_CLOSE_INDEX_VAL: number;
+}
+
+const DAY_MS = 86_400_000;
+
+/** Daily candles of an index from the exchange, for the few that Yahoo has no history for. One call returns at most 70 days. */
+export async function nseIndexHistory(index: string, days: number): Promise<Candle[]> {
+  const stamp = (t: number) => new Date(t).toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" }).replace(/\//g, "-");
+  const now = Date.now();
+  const span = 90;
+  const parts = await Promise.all(
+    Array.from({ length: Math.ceil(days / span) }, (_, i) => {
+      const to = now - i * span * DAY_MS;
+      const from = to - (span - 1) * DAY_MS;
+      return nseJson<{ data: NseIndexDay[] }>(
+        `/api/historicalOR/indicesHistory?indexType=${encodeURIComponent(index)}&from=${stamp(from)}&to=${stamp(to)}`
+      );
+    })
+  );
+  return parts
+    .flatMap((p) => p.data ?? [])
+    .map((d) => {
+      const [day, month, year] = d.EOD_TIMESTAMP.split("-");
+      const m = MONTHS[month.charAt(0) + month.slice(1).toLowerCase()];
+      return {
+        time: Date.UTC(Number(year), m, Number(day), 3, 45) / 1000, // 09:15 in India
+        open: d.EOD_OPEN_INDEX_VAL,
+        high: d.EOD_HIGH_INDEX_VAL,
+        low: d.EOD_LOW_INDEX_VAL,
+        close: d.EOD_CLOSE_INDEX_VAL,
+      };
+    })
+    .filter((c) => c.close > 0 && c.time * 1000 >= now - days * DAY_MS)
+    .sort((a, b) => a.time - b.time);
 }
 
 interface NseMarketState {
@@ -290,7 +354,7 @@ export async function nseOptionChain(symbol: string): Promise<OptionChainData> {
   return { symbol: sym, underlying, expiry, pcr, maxPain, support, resistance, totalCallOI, totalPutOI, rows };
 }
 
-/* ---- Shareholding pattern (promoter trend) ---- */
+/* ---------- shareholding, by quarter ---------- */
 
 const MONTHS: Record<string, number> = {
   Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11,

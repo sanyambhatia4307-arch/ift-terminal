@@ -1,7 +1,8 @@
 /**
- * Indian IPO pipeline dossiers · editorially researched (last review below),
- * enriched at runtime with live news per company. Valuations and structures
- * change with each filing; the linked live news is the real-time layer.
+ * Large Indian IPOs. The notes on companies still to list were researched by
+ * hand on the date below; live headlines are added when the page loads. A
+ * company moves to IPO_LISTED once it trades, and its figures then come from
+ * the price feed.
  */
 
 export const IPO_DATA_AS_OF = "2026-06-12";
@@ -24,183 +25,97 @@ export interface IpoDossier {
 
 export const IPO_PIPELINE: IpoDossier[] = [
   {
-    id: "reliance-jio",
-    company: "Reliance Jio Platforms",
-    sector: "Telecom / Digital Services",
-    status: "DRHP imminent (filing expected H2 2026)",
-    expectedTimeline: "Listing seen slipping to H2 FY27",
-    valuation: "₹10.8 to 14.1 lakh Cr ($130 to 170B) banker range",
-    issueSize: "₹25,000 Cr fresh issue (OFS route dropped Mar 2026)",
-    structure: "100% fresh issue under the new 2.5% minimum-float rule for ₹5L Cr+ companies",
-    expectedListingGain:
-      "GMP not active · price band not announced. Street view: India's largest-ever listing, demand likely strong but priced-to-perfection.",
-    gainSentiment: "neutral",
-    metrics: [
-      ["Promoter", "Reliance Industries"],
-      ["Float at listing", "~2.5 to 3%"],
-      ["Use of proceeds", "Debt repayment, AI & network capex"],
-      ["FY basis", "FY26 financials"],
-    ],
-    drhpFlags: [
-      "Valuation band implies rich multiples vs global telecom peers · little priced-in margin of safety.",
-      "Tiny 2.5% public float means thin liquidity and delayed index inclusion; price discovery may be volatile.",
-      "Part of fresh-issue proceeds earmarked for debt repayment rather than pure growth capex.",
-      "Timeline has already slipped once (H1 2026 → H2 FY27) · execution-date risk.",
-    ],
-    newsQuery: "Reliance Jio IPO",
-  },
-  {
-    id: "nse",
-    company: "National Stock Exchange (NSE)",
-    sector: "Financial Infrastructure / Exchange",
-    status: "Awaiting final SEBI clearance after settlement",
-    expectedTimeline: "Widely expected FY27 window",
-    valuation: "~₹4.75 lakh Cr (unlisted-market implied)",
-    issueSize: "~10% equity ≈ ₹47,500 Cr (OFS by existing holders)",
-    structure: "Pure offer-for-sale; would list on rival exchange BSE",
-    expectedListingGain:
-      "Heavily traded in the unlisted market at robust premiums; listing-pop potential high if priced below grey-market levels, but supply from OFS is large.",
-    gainSentiment: "positive",
-    metrics: [
-      ["Market position", "~93% equity derivatives share"],
-      ["Profitability", "Among world's most profitable exchanges"],
-      ["Listing venue", "BSE (cross-listing rule)"],
-      ["Overhang", "SEBI settlement conditions"],
-    ],
-    drhpFlags: [
-      "Legacy co-location / dark-fibre case and governance history · settled, but reputational overhang persists in the DRHP risk factors.",
-      "Regulatory action on index-derivatives volumes (expiry-day curbs) directly hits its largest revenue line.",
-      "Pure OFS · no fresh capital enters the business; existing holders are exiting.",
-      "Single-regulator dependence: SEBI both regulates and must approve its listing · unusual conflict structure.",
-    ],
-    newsQuery: "NSE IPO National Stock Exchange listing",
-  },
-  {
     id: "phonepe",
     company: "PhonePe",
-    sector: "Fintech / Payments",
-    status: "Confidential DRHP filed; IPO paused Mar 2026, pushed to ≥ Jun 2026",
-    expectedTimeline: "H2 2026 if markets stabilise",
-    valuation: "~$15B targeted at listing",
-    issueSize: "$1.2 to 1.5B",
-    structure: "Mix of fresh issue + OFS (Walmart partial exit)",
+    sector: "Fintech, payments",
+    status: "Confidential DRHP filed. Paused in March 2026, then pushed to June 2026 or later",
+    expectedTimeline: "Second half of 2026, if markets settle",
+    valuation: "About $15 billion, targeted at listing",
+    issueSize: "$1.2 to 1.5 billion",
+    structure: "Fresh issue and OFS (Walmart sells part of its stake)",
     expectedListingGain:
-      "GMP not active. Caution: fintech listings (Paytm precedent) have a weak listing-day record when priced off private-market marks.",
+      "No active grey market. Fintech listings priced off private valuations have a weak first day record, Paytm among them.",
     gainSentiment: "caution",
     metrics: [
       ["Largest holder", "Walmart"],
-      ["Core market", "UPI payments (#1 share)"],
-      ["Monetisation", "Financial services distribution, ads"],
-      ["Last private mark", "$12B (2023)"],
+      ["Core market", "UPI payments, first by market share"],
+      ["Earns from", "Selling financial services, and ads"],
+      ["Last private valuation", "$12 billion (2023)"],
     ],
     drhpFlags: [
-      "Core UPI business earns zero MDR by regulation · monetisation depends on newer, unproven lending/insurance lines.",
-      "NPCI market-share cap (30%) remains a standing regulatory threat to its #1 UPI position.",
-      "IPO already paused once on geopolitical volatility · timing risk is live.",
-      "OFS component means part of the raise exits to Walmart rather than funding growth.",
-      "Listing valuation ($15B) is only ~25% above the 2023 private round · limited private-investor cushion suggests aggressive pricing.",
+      "UPI payments earn no merchant fee by regulation, so income depends on newer, unproven lending and insurance lines.",
+      "NPCI's 30% cap on market share remains a standing threat to its first place in UPI.",
+      "The IPO has already been paused once because of geopolitical swings, so the date can move again.",
+      "Part of the money raised goes to Walmart through the OFS, not into growth.",
+      "The $15 billion valuation is only about 25% above the 2023 private round. That thin cushion suggests aggressive pricing.",
     ],
     newsQuery: "PhonePe IPO",
   },
   {
-    id: "boat",
-    company: "boAt (Imagine Marketing)",
-    sector: "Consumer Electronics / Wearables",
-    status: "Updated DRHP filed with SEBI",
-    expectedTimeline: "2026 window, dates not announced",
-    valuation: "Reported ~₹12,000 to 15,000 Cr target (media estimates)",
-    issueSize: "₹1,500 Cr (₹500 Cr fresh + ₹1,000 Cr OFS)",
-    structure: "OFS-heavy: two-thirds of the issue is existing holders selling",
-    expectedListingGain:
-      "GMP not active. Mid-cap consumer brand with strong recall; gain hinges on pricing discipline · previous 2022 attempt was shelved on weak markets.",
-    gainSentiment: "neutral",
-    metrics: [
-      ["Brand", "#1 Indian audio wearables by volume"],
-      ["Backers", "Warburg Pincus, Qualcomm Ventures"],
-      ["Prior attempt", "2022 IPO withdrawn"],
-      ["Category", "Audio, smartwatches, accessories"],
-    ],
-    drhpFlags: [
-      "Two-thirds of the issue is OFS · limited fresh capital into the business.",
-      "Indian wearables category growth has decelerated sharply; smartwatch segment in volume decline.",
-      "Thin margins with heavy dependence on China-linked supply chains.",
-      "Second attempt at listing after the 2022 withdrawal · market-window dependence.",
-    ],
-    newsQuery: "boAt Imagine Marketing IPO",
-  },
-  {
-    id: "meesho",
-    company: "Meesho",
-    sector: "E-commerce",
-    status: "DRHP preparation reported",
-    expectedTimeline: "2026 pipeline",
-    valuation: "Last private mark ~$3.9 to 5B; listing target reported higher",
-    issueSize: "Not yet announced",
-    structure: "Expected mix of fresh + OFS",
-    expectedListingGain:
-      "GMP not active. Profitability turn (recent quarters) is the bull case; e-commerce listing record in India is mixed.",
-    gainSentiment: "neutral",
-    metrics: [
-      ["Model", "Zero-commission marketplace"],
-      ["Edge", "Tier-2/3 value commerce"],
-      ["Backers", "SoftBank, Prosus, Meta"],
-      ["Watch", "Order growth vs take-rate"],
-    ],
-    drhpFlags: [
-      "Competes directly with Flipkart/Amazon scale and quick-commerce encroachment on value categories.",
-      "Low take-rate model leaves little room for monetisation missteps.",
-      "Long loss-making history; profitability is recent and must prove durability through a public-market cycle.",
-    ],
-    newsQuery: "Meesho IPO",
-  },
-  {
     id: "zepto",
     company: "Zepto",
-    sector: "Quick Commerce",
+    sector: "Quick commerce",
     status: "IPO preparation reported",
-    expectedTimeline: "2026 pipeline",
-    valuation: "Last private round ~$5B+",
+    expectedTimeline: "2026",
+    valuation: "About $5 billion or more in the last private round",
     issueSize: "Not yet announced",
-    structure: "Expected mix of fresh + OFS; domicile flip completed",
+    structure: "Fresh issue and OFS expected. Change of domicile completed",
     expectedListingGain:
-      "GMP not active. Quick-commerce is the market's hottest theme but also its most cash-hungry · listing reception will track sector sentiment.",
+      "No active grey market. Quick commerce is the market's favourite theme and also its hungriest for cash, so the first day will follow the mood of the sector.",
     gainSentiment: "caution",
     metrics: [
-      ["Model", "10-minute delivery dark stores"],
+      ["Model", "10 minute delivery from dark stores"],
       ["Rivals", "Blinkit (Eternal), Instamart (Swiggy)"],
-      ["Burn", "Industry-wide negative unit economics"],
-      ["Watch", "Contribution margin per store"],
+      ["Cash use", "Orders lose money across the industry"],
+      ["Figure to watch", "Contribution margin per store"],
     ],
     drhpFlags: [
-      "Severe cash burn across the quick-commerce industry; profitability timeline unproven.",
-      "Listed rivals (Eternal/Blinkit, Swiggy/Instamart) give the market a daily mark-to-market on sector economics · direct valuation anchor.",
-      "Dark-store expansion economics deteriorate outside the top-8 cities.",
+      "Heavy cash burn across quick commerce, with no proven date for profit.",
+      "Listed rivals (Eternal with Blinkit, Swiggy with Instamart) give the market a daily price for the sector, which anchors the valuation.",
+      "Dark stores earn less outside the eight largest cities.",
     ],
     newsQuery: "Zepto IPO",
   },
   {
-    id: "sbi-mf",
-    company: "SBI Mutual Fund (AMC)",
-    sector: "Asset Management",
-    status: "Listing long-planned by SBI + Amundi",
-    expectedTimeline: "2026 to 27 window",
-    valuation: "Expected to list as India's largest AMC by AUM",
-    issueSize: "Not yet announced (OFS by SBI/Amundi expected)",
-    structure: "Offer-for-sale by parents",
+    id: "boat",
+    company: "boAt (Imagine Marketing)",
+    sector: "Consumer electronics, wearables",
+    status: "Updated DRHP filed with SEBI",
+    expectedTimeline: "2026, dates not announced",
+    valuation: "₹12,000 to 15,000 cr, by media estimates",
+    issueSize: "₹1,500 cr (₹500 cr fresh and ₹1,000 cr OFS)",
+    structure: "Mostly OFS: two thirds of the issue is existing holders selling",
     expectedListingGain:
-      "GMP not active. Listed AMC peers (HDFC AMC, Nippon) provide a clean valuation anchor · pop depends on discount to peers at pricing.",
-    gainSentiment: "positive",
+      "No active grey market. The brand is widely known, so the first day hinges on sensible pricing. A 2022 attempt was shelved in weak markets.",
+    gainSentiment: "neutral",
     metrics: [
-      ["Scale", "#1 AMC by AUM in India"],
-      ["Parents", "SBI (63%), Amundi (37%)"],
-      ["Peer anchors", "HDFC AMC, Nippon Life AMC"],
-      ["Tailwind", "SIP flows at record highs"],
+      ["Brand", "First in Indian audio wearables by volume"],
+      ["Backers", "Warburg Pincus, Qualcomm Ventures"],
+      ["Earlier attempt", "2022 IPO withdrawn"],
+      ["Products", "Audio, smartwatches, accessories"],
     ],
     drhpFlags: [
-      "SEBI's TER (fee) compression agenda is a structural margin headwind for the whole AMC sector.",
-      "Heavy dependence on equity-market cycle · AUM and fees compress exactly when markets fall.",
-      "Pure OFS structure expected · no growth capital raised.",
+      "Two thirds of the issue is OFS, so little fresh money goes into the business.",
+      "Growth in Indian wearables has slowed sharply, and smartwatch volumes are falling.",
+      "Thin margins, with heavy dependence on supply chains linked to China.",
+      "This is a second attempt after the 2022 withdrawal, so it depends on a good market window.",
     ],
-    newsQuery: "SBI Mutual Fund IPO AMC",
+    newsQuery: "boAt Imagine Marketing IPO",
   },
+];
+
+export interface ListedIpo {
+  company: string;
+  sector: string;
+  symbol: string;
+  exchange: "NSE" | "BSE";
+}
+
+/** On this list earlier, and trading now. */
+export const IPO_LISTED: ListedIpo[] = [
+  { company: "Jio Platforms", sector: "Telecom, digital services", symbol: "JPL", exchange: "NSE" },
+  // An exchange cannot list on itself, so this one trades on the BSE.
+  { company: "National Stock Exchange", sector: "Stock exchange", symbol: "NSE.BO", exchange: "BSE" },
+  { company: "SBI Funds Management", sector: "Asset management", symbol: "SBIFUNDS", exchange: "NSE" },
+  { company: "Meesho", sector: "E-commerce", symbol: "MEESHO", exchange: "NSE" },
 ];

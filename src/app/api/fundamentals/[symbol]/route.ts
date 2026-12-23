@@ -1,5 +1,5 @@
 import { handle } from "@/lib/api-route";
-import { getFundamentals } from "@/lib/market";
+import { getCompany } from "@/lib/analysis/risk";
 
 export const dynamic = "force-dynamic";
 
@@ -8,6 +8,6 @@ export function GET(
   { params }: { params: Promise<{ symbol: string }> }
 ) {
   return handle(async () =>
-    getFundamentals(decodeURIComponent((await params).symbol))
+    getCompany(decodeURIComponent((await params).symbol))
   );
 }

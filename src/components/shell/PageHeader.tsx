@@ -1,37 +1,77 @@
-import type { LucideIcon } from "lucide-react";
+"use client";
+
+import Link from "next/link";
+import { HorizonLine, STRIP_GEO } from "@/components/horizon/HorizonLine";
+import { Change } from "@/components/ui/change";
+import { useChart } from "@/hooks/queries";
+import { fmt, fmtDay } from "@/lib/format";
+import { cn } from "@/lib/utils";
+
+export interface HeaderLine {
+  symbol: string;
+  label: string;
+  /** NSE hours: spread the line over the trading day */
+  session?: boolean;
+}
+
+const NIFTY: HeaderLine = { symbol: "NIFTY 50", label: "Nifty 50", session: true };
 
 /**
- * Editorial page masthead: a quiet mono eyebrow (icon + function code), a
- * serif title with real presence, and a one-line standfirst. No box.
+ * The top of every page except Today and a stock: a short sky whose lower edge
+ * is a real day line, so the market is always in view.
  */
 export function PageHeader({
-  icon: Icon,
-  code,
   title,
+  big,
+  move,
   subtitle,
   right,
+  line = NIFTY,
+  children,
 }: {
-  icon: LucideIcon;
-  code: string;
   title: string;
-  subtitle?: string;
+  /** The page's own key number. Without one the title takes its place. */
+  big?: React.ReactNode;
+  move?: React.ReactNode;
+  subtitle?: React.ReactNode;
   right?: React.ReactNode;
+  line?: HeaderLine;
+  /** A row of choices under the words */
+  children?: React.ReactNode;
 }) {
+  const { data } = useChart(line.symbol, "1d", "5m");
+  const candles = data?.candles ?? [];
+  const last = candles[candles.length - 1];
+  const prev = data?.previousClose;
+
   return (
-    <header className="panel-rise flex flex-wrap items-end gap-x-6 gap-y-2 px-1 pb-2 pt-3">
-      <div className="min-w-0">
-        <div className="num flex items-center gap-1.5 text-[10px] tracking-[0.18em] text-muted-foreground/70">
-          <Icon className="h-3 w-3 text-primary" />
-          {code}
+    <section className="sky band" aria-label={title}>
+      <div className="wrap say">
+        <div className="min-w-0">
+          <h1 className={cn(big === undefined && "title")}>{title}</h1>
+          {big !== undefined && <p className="big">{big}</p>}
+          {move && <p className="move">{move}</p>}
+          {subtitle && <p className="sub">{subtitle}</p>}
         </div>
-        <h1 className="font-display mt-1.5 text-[32px] leading-[0.95] text-foreground sm:text-[38px]">
-          {title}
-        </h1>
-        {subtitle && (
-          <p className="mt-2 max-w-2xl text-[13px] leading-snug text-muted-foreground">{subtitle}</p>
+        {right && <div className="side">{right}</div>}
+        {children && <div className="w-full min-w-0">{children}</div>}
+      </div>
+      <div className="strip">
+        <HorizonLine
+          candles={candles}
+          prev={prev}
+          geo={STRIP_GEO}
+          session={line.session}
+          tipMinY={-60}
+          label={`${line.label}, latest session`}
+        />
+        {last && (
+          <Link className="strip-label" href={`/stock/${encodeURIComponent(line.symbol)}`}>
+            {line.label}, {fmtDay(last.time)} <b>{fmt(last.close)}</b>{" "}
+            {prev ? <Change value={(last.close / prev - 1) * 100} /> : null}
+          </Link>
         )}
       </div>
-      {right && <div className="ml-auto flex shrink-0 items-center gap-3 pb-1">{right}</div>}
-    </header>
+    </section>
   );
 }

@@ -1,58 +1,43 @@
-"use client";
-
+import { direction } from "@/lib/format";
+import { extent, scale, smoothPath, type Point } from "@/lib/horizon";
+import { cn } from "@/lib/utils";
 import type { Candle } from "@/types/market";
 
-/** Tiny inline SVG price sparkline with a soft fill, colored by direction. */
+/** A small day line with the previous close dotted behind it. */
 export function Sparkline({
   candles,
   baseline,
-  width = 120,
-  height = 26,
+  width = 110,
+  height = 30,
+  className,
 }: {
-  candles: Candle[];
-  baseline?: number; // previous close · colors relative to it
+  candles?: Candle[];
+  baseline?: number;
   width?: number;
   height?: number;
+  className?: string;
 }) {
-  if (candles.length < 2) return null;
+  if (!candles || candles.length < 2) {
+    return <span className={cn("spark", className)} style={{ width, height }} aria-hidden />;
+  }
   const closes = candles.map((c) => c.close);
-  const min = Math.min(...closes, baseline ?? Infinity);
-  const max = Math.max(...closes, baseline ?? -Infinity);
-  const span = max - min || 1;
-  const x = (i: number) => (i / (closes.length - 1)) * width;
-  const y = (v: number) => height - ((v - min) / span) * (height - 2) - 1;
-
-  const path = closes.map((v, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
-  const ref = baseline ?? closes[0];
-  const up = closes[closes.length - 1] >= ref;
-  const color = up ? "var(--bull)" : "var(--bear)";
-
+  const base = baseline ?? closes[0];
+  const [lo, hi] = extent([...closes, base]);
+  const Y = scale(lo, hi, height - 2, 2);
+  const X = scale(0, closes.length - 1, 1, width - 1);
+  const d = smoothPath(closes.map((v, i) => [X(i), Y(v)] as Point));
+  const y = Math.round(Y(base) * 10) / 10;
   return (
     <svg
+      className={cn("spark", direction((closes[closes.length - 1] / base - 1) * 100), className)}
+      width={width}
+      height={height}
       viewBox={`0 0 ${width} ${height}`}
-      className="h-[26px] w-full"
       preserveAspectRatio="none"
       aria-hidden
     >
-      {baseline !== undefined && (
-        <line
-          x1="0"
-          x2={width}
-          y1={y(baseline)}
-          y2={y(baseline)}
-          stroke="var(--flat)"
-          strokeOpacity="0.35"
-          strokeWidth="1"
-          strokeDasharray="3 3"
-        />
-      )}
-      <path
-        d={`${path} L${width},${height} L0,${height} Z`}
-        fill={color}
-        fillOpacity="0.1"
-        stroke="none"
-      />
-      <path d={path} fill="none" stroke={color} strokeWidth="1.5" strokeLinejoin="round" />
+      <line x1="0" x2={width} y1={y} y2={y} />
+      <path d={d} />
     </svg>
   );
 }

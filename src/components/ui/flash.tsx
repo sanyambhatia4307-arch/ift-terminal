@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
-/** Flashes green/red when the watched numeric value ticks up/down. */
+/** Tints the figure for a moment when it moves up or down. */
 export function FlashValue({
   value,
   children,
@@ -30,7 +30,7 @@ export function FlashValue({
   return (
     <span
       className={cn(
-        "rounded-[2px] px-0.5 transition-colors",
+        "rounded-[3px]",
         flash === "up" && "flash-up",
         flash === "down" && "flash-down",
         className

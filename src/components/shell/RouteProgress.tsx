@@ -11,8 +11,9 @@ export function startRouteProgress() {
 }
 
 /**
- * A thin amber bar along the top edge while the next page loads, so a click
- * always gets instant feedback even when data is slow.
+ * A thin line along the top edge while the next page loads, so a click always
+ * gets an answer at once. It takes the header's text colour: white over the
+ * sky, ink once the header is solid.
  */
 export function RouteProgress() {
   const pathname = usePathname();
@@ -60,9 +61,9 @@ export function RouteProgress() {
 
   if (phase === "idle") return null;
   return (
-    <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-[60] h-[2px]">
+    <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[3px]">
       <div
-        className="h-full origin-left bg-primary shadow-[0_0_8px_var(--primary)]"
+        className="h-full origin-left bg-current"
         style={
           phase === "loading"
             ? { animation: "route-progress 8s cubic-bezier(0.1, 0.6, 0.3, 1) forwards" }
